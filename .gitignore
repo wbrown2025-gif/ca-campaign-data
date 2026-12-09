@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+build/
+campaigns.db
+graph.db
+raw/
