@@ -19,6 +19,14 @@ VERB = {
     "ie_support": ("spent independently to support", "was supported by spending from"),
     "ie_oppose": ("spent independently to oppose", "was opposed by spending from"),
     "controls": ("controls", "is controlled by"), "employs": ("employs", "works for"),
+    "hired": ("hired lobbyists at", "was hired to lobby by"), "lobbied": ("lobbied on", "was lobbied by"),
+    "gift": ("paid for gifts or meals for", "received gifts or meals from"),
+    "behested": ("paid, at an official's request,", "received a behested payment from"),
+    "requested": ("asked for a payment to", "received a payment requested by"),
+    "behest_payer": ("made a payment requested by", "requested a payment from"),
+    "authored": ("authored", "was authored by"), "voted_yes": ("voted yes on", "got a yes vote from"),
+    "voted_no": ("voted no on", "got a no vote from"), "grant": ("made a grant to", "received a grant from"),
+    "related": ("is related (IRS Schedule R) to", "is related (IRS Schedule R) to"),
 }
 
 

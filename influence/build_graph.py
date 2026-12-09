@@ -26,6 +26,7 @@ class Graph:
         self.alias = Counter()              # (id, raw, source) -> n
         self.edges = []
         self.org_alias = {}                 # org norm -> existing entity id (committee etc.)
+        self.remap = {}                     # merged entity id -> surviving id
 
     def entity(self, kind, norm, name, city=None, state=None, ext_id=None, detail=None, source=""):
         key = (kind, norm)
@@ -64,6 +65,44 @@ class Graph:
     def edge(self, src, dst, type_, amount=None, date=None, category=None, note=None, source="", filing_id=None):
         if src and dst and src != dst:
             self.edges.append((src, dst, type_, amount, clean_date(date), category, note, source, filing_id))
+            if len(self.edges) >= 500_000:
+                self.flush()
+
+    def flush(self):
+        self.db.executemany("INSERT INTO edges(src,dst,type,amount,date,category,note,source,filing_id) "
+                            "VALUES (?,?,?,?,?,?,?,?,?)", self.edges)
+        self.edges = []
+
+    def merge(self, src, dst):
+        """Fold entity src into dst (same real-world person or org found by a later rule)."""
+        while dst in self.remap:
+            dst = self.remap[dst]
+        if src == dst or src in self.remap:
+            return
+        self.remap[src] = dst
+        for k, v in list(self.remap.items()):
+            if v == src:
+                self.remap[k] = dst
+        r = self.rows[src - 1]
+        self.ids[(r[1], r[3])] = dst
+        self.names[dst].update(self.names.pop(src, {}))
+        for i in (4, 6, 7):
+            if not self.rows[dst - 1][i] and r[i]:
+                self.rows[dst - 1][i] = r[i]
+
+    def set_detail(self, eid, detail):
+        if eid and detail and not self.rows[eid - 1][7]:
+            self.rows[eid - 1][7] = detail
+
+    def set_ext(self, eid, ext_id):
+        if eid and ext_id and not self.rows[eid - 1][6]:
+            self.rows[eid - 1][6] = ext_id
+
+    def kind_of(self, eid):
+        return self.rows[eid - 1][1] if eid else None
+
+    def name_of(self, eid):
+        return self.rows[eid - 1][2] if eid else None
 
     def finish(self, meta):
         db = self.db
@@ -71,10 +110,21 @@ class Graph:
             if self.names[r[0]] and r[1] in ("org", "person"):
                 r[2] = self.names[r[0]].most_common(1)[0][0]
         db.executemany("INSERT INTO entities VALUES (?,?,?,?,?,?,?,?)", self.rows)
+        if self.remap:
+            merged = Counter()
+            for (e, raw, s), n in self.alias.items():
+                merged[(self.remap.get(e, e), raw, s)] += n
+            self.alias = merged
         db.executemany("INSERT INTO aliases(entity_id,raw_name,source,n) VALUES (?,?,?,?)",
                        [(e, raw, s, n) for (e, raw, s), n in self.alias.items()])
-        db.executemany("INSERT INTO edges(src,dst,type,amount,date,category,note,source,filing_id) "
-                       "VALUES (?,?,?,?,?,?,?,?,?)", self.edges)
+        self.flush()
+        if self.remap:
+            db.execute("CREATE TEMP TABLE remap (a INTEGER PRIMARY KEY, b INTEGER)")
+            db.executemany("INSERT INTO remap VALUES (?,?)", list(self.remap.items()))
+            db.execute("UPDATE edges SET src = (SELECT b FROM remap WHERE a = src) WHERE src IN (SELECT a FROM remap)")
+            db.execute("UPDATE edges SET dst = (SELECT b FROM remap WHERE a = dst) WHERE dst IN (SELECT a FROM remap)")
+            db.execute("DELETE FROM edges WHERE src = dst")
+            db.execute("DELETE FROM entities WHERE id IN (SELECT a FROM remap)")
         db.execute("""INSERT INTO links SELECT src,dst,type,SUM(amount),COUNT(*),MIN(date),MAX(date)
                       FROM edges GROUP BY src,dst,type""")
         db.execute("INSERT INTO entity_fts(rowid,name) SELECT id,name FROM entities")
@@ -84,8 +134,12 @@ class Graph:
         db.commit()
 
 
-def load_campaigns(g, src):
-    """Candidates, their committees, contributions, payments and independent expenditures."""
+def load_campaigns(g, src, money=True):
+    """Candidates, their committees, contributions, payments and independent expenditures.
+
+    With money=False only candidates, committees and races are loaded (used when the full
+    CAL-ACCESS export supplies the transactions, so nothing is counted twice).
+    """
     S = "campaigns.db"
     races = {r[0]: (r[1], r[2]) for r in src.execute("SELECT race_id, office, district FROM races")}
 
@@ -107,6 +161,8 @@ def load_campaigns(g, src):
         g.org_alias.setdefault(org_key(name), e)
         if cfid in cand:
             g.edge(cand[cfid], e, "controls", source=S)
+    if not money:
+        return
 
     employers = defaultdict(Counter)
     for (fid, flg, last, first, city, st, emp, occ, cd, amt, dt, sched) in src.execute(
@@ -166,18 +222,41 @@ def open_source(path):
 
 
 def main(argv=None):
-    argv = argv or sys.argv[1:]
-    src_path = argv[0] if argv else "campaigns.db.gz"
-    out = argv[1] if len(argv) > 1 else "graph.db"
-    src = open_source(src_path)
-    g = Graph(out)
-    load_campaigns(g, src)
+    import argparse
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("nightly", nargs="?", default="campaigns.db.gz", help="nightly campaigns.db(.gz)")
+    p.add_argument("out", nargs="?", default="graph.db")
+    p.add_argument("--stage", help="stage.duckdb from influence.stage_calaccess (full CAL-ACCESS export)")
+    p.add_argument("--behested", help="FPPC BehestedPayments.xls")
+    p.add_argument("--bills", help="bills.duckdb from influence.stage_bills (leginfo bills and votes)")
+    p.add_argument("--nonprofits", help="nonprofits.json from influence.nonprofits")
+    a = p.parse_args(argv)
+    src = open_source(a.nightly)
+    g = Graph(a.out)
+    meta = {}
     built = src.execute("SELECT value FROM meta WHERE key='last_updated'").fetchone()
-    g.finish({"campaigns_last_updated": built[0] if built else ""})
+    meta["campaigns_last_updated"] = built[0] if built else ""
+    load_campaigns(g, src, money=not a.stage)
+    if a.stage:
+        from .load_calaccess import load_calaccess
+        load_calaccess(g, a.stage)
+        meta["calaccess_staged"] = "yes"
+    if a.behested:
+        from .load_extra import load_behested
+        load_behested(g, a.behested)
+        meta["behested_source"] = os.path.basename(a.behested)
+    if a.bills:
+        from .load_extra import load_bills
+        load_bills(g, a.bills)
+    if a.nonprofits:
+        from .load_extra import load_nonprofits
+        load_nonprofits(g, a.nonprofits)
+    print("writing graph ...")
+    g.finish(meta)
     for k, n in g.db.execute("SELECT kind, COUNT(*) FROM entities GROUP BY kind"):
-        print(f"{k:10} {n:>8,}")
+        print(f"{k:10} {n:>10,}")
     for k, n, t in g.db.execute("SELECT type, COUNT(*), SUM(amount) FROM edges GROUP BY type"):
-        print(f"{k:10} {n:>8,} ${t or 0:>15,.0f}")
+        print(f"{k:10} {n:>10,} ${t or 0:>17,.0f}")
 
 
 if __name__ == "__main__":

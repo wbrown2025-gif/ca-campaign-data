@@ -20,16 +20,44 @@ python -m influence.query receipts 1711 1052                # filing ids behind 
 - `influence/build_graph.py`: one loader per source. Today: `load_campaigns` (candidates, their committees, contributions, payments, other committees' spending).
 - `influence/query.py`, `influence/briefing.py`: search, path, shared ties, receipts, and the per-entity briefing.
 
-### Status (2026-12-09)
+### Full pipeline (December 2026)
 
-Built from the existing nightly database only: 2026 statewide and legislative
-candidate committees. Not loaded yet, in priority order:
+```
+# 1. Download and clean the raw state exports (about 10 GB unpacked)
+curl -O https://campaignfinance.cdn.sos.ca.gov/dbwebexport.zip && unzip dbwebexport.zip
+for f in CalAccess/DATA/*.TSV; do iconv -f utf-8 -t utf-8 -c "$f" | tr -d '\r' > CLEAN/$(basename $f); done
+curl -O https://www.fppc.ca.gov/siteassets/documents/tad/published_800s/803/BehestedPayments.xls
+for y in 2019 2021 2023 2025; do curl -O https://downloads.leginfo.legislature.ca.gov/pubinfo_$y.zip; done   # unzip the .dat tables into one folder per session
 
-1. Full CAL-ACCESS raw export: every committee (PACs, parties, measures, IE committees) and committee names for the `name pending` spenders.
-2. CAL-ACCESS lobbying tables: firms, lobbyists, clients, quarterly payments, activity expenses, bills lobbied.
-3. FPPC behested payments (Form 803).
-4. Nonprofit 990s, Attorney General charity registry, Secretary of State business officers.
-5. Bills, votes and hearing testimony.
+# 2. Stage, build, check
+python -m influence.stage_calaccess CLEAN stage.duckdb               # ~1 minute
+python -m influence.stage_bills bills.duckdb leg/2025 leg/2023 leg/2021 leg/2019
+python -m influence.audit stage.duckdb SUPERINTENDENT                # itemized lines vs each committee's own totals
+python -m influence.build_graph campaigns.db.gz graph.db --stage stage.duckdb \
+    --behested BehestedPayments.xls --bills bills.duckdb --nonprofits nonprofits.json   # ~3 minutes
+python -m influence.nonprofits graph.db nonprofits.json --focus <firm id>              # IRS 990s near a focus entity
+
+# 3. Ask questions
+python -m influence.lobbyist_brief <firm id> <lobbyist id> --json brief.json > brief.md
+python -m influence.export_web brief.json web/data.json --db graph.db  # data for web/index.html
+```
+
+What the graph holds: candidates, committees (all of them, not just 2026 races), donors, vendors, employers,
+lobbying firms, lobbyists and clients, bills with authors and floor votes, officials and staff who received
+gifts, behested payment payers and payees, and nonprofits with 990 officers, grants and related organizations.
+Link types: gave, paid, ie_support, ie_oppose, controls, employs, hired, lobbied, gift, behested, requested,
+behest_payer, authored, voted_yes, voted_no, grant, related.
+
+Counting rules (see `stage_calaccess.py`): latest amendment only; contributions from the recipient's side;
+Form 497 late contributions kept unless the same gift is on a 460 (matched on amount, date within 3 days and
+donor); repeated Form 496 lines collapsed; ActBlue/WinRed pass-through excluded. `influence.audit` reconciles
+every 460's itemized total against the loaded lines (the 2026 superintendent race matches to the dollar).
+
+### Still to add
+
+- Secretary of State business officers (who owns the LLCs that give), Attorney General charity registry.
+- Hearing testimony (Digital Democracy) and committee votes.
+- Bill positions (support/oppose) from committee analyses.
 
 Design notes and open decisions: https://claude.ai/artifact/KdUDe68LVJaPjcvd8vt4iB
 

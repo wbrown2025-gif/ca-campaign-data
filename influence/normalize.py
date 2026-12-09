@@ -5,6 +5,7 @@ Rules are deliberately conservative. Organizations merge on a normalized name
 first given name and city, because same-name collisions are the main risk.
 """
 import re
+import unicodedata
 
 ORG_SUFFIXES = {
     "INC", "INCORPORATED", "LLC", "LLP", "LP", "LTD", "CORP", "CORPORATION",
@@ -22,8 +23,9 @@ _punct = re.compile(r"[^A-Z0-9 ]+")
 
 
 def clean(s):
-    """Uppercase, '&' to AND, drop punctuation, collapse spaces."""
-    s = (s or "").upper().replace("&", " AND ")
+    """Uppercase, accents folded (GONZÁLEZ -> GONZALEZ), '&' to AND, drop punctuation, collapse spaces."""
+    s = unicodedata.normalize("NFKD", s or "").encode("ascii", "ignore").decode()
+    s = s.upper().replace("&", " AND ")
     s = _punct.sub(" ", s)
     return _ws.sub(" ", s).strip()
 
@@ -58,11 +60,31 @@ def org_key(name):
     return " ".join(toks)
 
 
-def person_key(last, first, city):
-    """LAST|FIRSTTOKEN|CITY. Middle names and initials are ignored."""
-    l = clean(last)
+NICKNAMES = {
+    "CHRIS": "CHRISTOPHER", "MIKE": "MICHAEL", "BOB": "ROBERT", "ROB": "ROBERT", "BOBBY": "ROBERT",
+    "BILL": "WILLIAM", "BILLY": "WILLIAM", "WILL": "WILLIAM", "JIM": "JAMES", "JIMMY": "JAMES",
+    "TOM": "THOMAS", "DAN": "DANIEL", "DANNY": "DANIEL", "DAVE": "DAVID", "JOE": "JOSEPH",
+    "TONY": "ANTHONY", "RICK": "RICHARD", "RICH": "RICHARD", "DICK": "RICHARD", "MATT": "MATTHEW",
+    "NICK": "NICHOLAS", "LIZ": "ELIZABETH", "BETH": "ELIZABETH", "JEN": "JENNIFER", "JENNY": "JENNIFER",
+    "SUE": "SUSAN", "ANDY": "ANDREW", "BEN": "BENJAMIN", "GREG": "GREGORY", "JEFF": "JEFFREY",
+    "KEN": "KENNETH", "LARRY": "LAWRENCE", "TIM": "TIMOTHY", "DOUG": "DOUGLAS", "STEVE": "STEVEN",
+    "ED": "EDWARD", "TED": "EDWARD", "CHUCK": "CHARLES", "CHARLIE": "CHARLES", "FRED": "FREDERICK",
+    "PHIL": "PHILIP", "RON": "RONALD", "DON": "DONALD", "JERRY": "GERALD", "KATHY": "KATHLEEN",
+    "PEGGY": "MARGARET", "PEG": "MARGARET", "PATTY": "PATRICIA", "TRISH": "PATRICIA", "BARB": "BARBARA",
+}
+
+
+def first_name(first):
+    """First given name, with common nicknames mapped to the full form (CHRIS -> CHRISTOPHER)."""
     f = clean(first).split()
     f = f[0] if f else ""
+    return NICKNAMES.get(f, f)
+
+
+def person_key(last, first, city):
+    """LAST|FIRST|CITY. Middle names and initials are ignored; nicknames map to the full first name."""
+    l = clean(last)
+    f = first_name(first)
     for suf in (" JR", " SR", " II", " III", " IV"):
         if l.endswith(suf):
             l = l[: -len(suf)]
