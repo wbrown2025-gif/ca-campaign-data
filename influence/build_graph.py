@@ -152,6 +152,8 @@ def load_campaigns(g, src, money=True):
 
     def office(rid):
         o, d = races.get(rid, ("", ""))
+        if o == "Board of Equalization":
+            d = ""  # the race list numbers these contests (1, 9, 11, 60), not the board's four districts
         return f"{o} {d}".strip()
 
     cand = {}        # cand_filer_id -> entity
@@ -246,6 +248,17 @@ def merge_people(g, log=print):
         controls[s_].append(d)
     def state_run(e, pat=STATE_OFFICE):
         return any(rows[c - 1][1] == "committee" and pat.search((rows[c - 1][2] or "").upper()) for c in controls.get(e, ()))
+    from .load_extra import GENERIC_ROLE
+    seats = getattr(g, "seats", {})
+    def seat_label(d):
+        return not d or d.startswith(GENERIC_ROLE) or "State Assembly" in d or "State Senate" in d
+    def fold(src, dst):
+        # the later roll-call seat wins, so a member who moved houses under a new name shows the current one
+        s, d = seats.get(src), seats.get(dst)
+        if s and (not d or s[0] > d[0]) and seat_label(rows[dst - 1][7]):
+            rows[dst - 1][7] = s[1]
+            seats[dst] = s
+        g.merge(src, dst)
     groups = defaultdict(list)
     for r in rows:
         if r[1] == "candidate" and r[0] not in g.remap:
@@ -258,7 +271,7 @@ def merge_people(g, log=print):
         if len(keep) > 1:
             keep.sort(key=lambda e: (rows[e - 1][7] is None, -len(controls.get(e, ())), e))
             for e in keep[1:]:
-                g.merge(e, keep[0])
+                fold(e, keep[0])
                 n += 1
     # Lawmakers on roll calls whose name did not match a candidate exactly: same last name (or a part of a
     # two-word last name), same first initial, and a candidate who ran for the Legislature.
@@ -279,7 +292,7 @@ def merge_people(g, log=print):
         words = [t for t in clean(rows[e - 1][2]).split()[1:] if len(t) > 2] or [l]
         hits = {c for t in words for c in by_last.get(t, ()) if (off.split(rows[c - 1][2])[0] or " ")[0] == f[0]}
         if len(hits) == 1:
-            g.merge(e, hits.pop())
+            fold(e, hits.pop())
             m += 1
     left = sum(1 for e in voters if e not in g.remap and rows[e - 1][1] == "official")
     log(f"  people merged: {n} candidates with a second filer id, {m} lawmakers from roll calls; "

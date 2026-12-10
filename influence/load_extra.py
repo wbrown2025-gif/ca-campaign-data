@@ -40,6 +40,9 @@ def load_behested(g, path, log=print):
     log(f"  behested payments: {n:,}")
 
 
+GENERIC_ROLE = ("Senator", "Assembly Member", "candidate (IE target)")
+
+
 def load_bills(g, path, log=print):
     """Bills (title, author, status) and roll-call votes from the stage built by stage_bills.py."""
     import duckdb
@@ -56,6 +59,7 @@ def load_bills(g, path, log=print):
     log(f"  bills: {len(ents):,}")
     legis = {}
     seat = {}
+    seats = g.__dict__.setdefault("seats", {})  # entity -> (session, label) from the roll-call roster
     for name, house, session, full, party, dist in rows(con, """SELECT DISTINCT name, house, session, full_name, party, district
                                                            FROM legislators ORDER BY session"""):
         e = legis[(name, house, session)] = off.resolve(g, full or name, "Senator" if house == "S" else "Assembly Member", L)
@@ -63,11 +67,12 @@ def load_bills(g, path, log=print):
         if e and num:
             pty = {"DEM": "Democratic", "REP": "Republican"}.get((party or "").upper(), (party or "").title())
             seat[e] = f"{pty} | State {'Senate' if house == 'S' else 'Assembly'} {num}".strip(" |")
+            seats[e] = (session, seat[e])
     # The roll-call roster is the authority on a sitting lawmaker's seat: the race list in the nightly file
     # numbers some Assembly contests rather than districts. Statewide offices someone ran for are kept.
     for e, label in seat.items():
         cur = g.rows[e - 1][7]
-        if not cur or cur.startswith(("Senator", "Assembly Member")) or "State Assembly" in cur or "State Senate" in cur:
+        if not cur or cur.startswith(GENERIC_ROLE) or "State Assembly" in cur or "State Senate" in cur:
             g.rows[e - 1][7] = label
     for session, kind, num, author, house in rows(con, 
             "SELECT session, kind, num, author_name, house FROM authors WHERE author_name IS NOT NULL"):
