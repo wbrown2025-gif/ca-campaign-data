@@ -62,3 +62,13 @@ every 460's itemized total against the loaded lines (the 2026 superintendent rac
 Design notes and open decisions: https://claude.ai/artifact/KdUDe68LVJaPjcvd8vt4iB
 
 Tests: `python -m pytest tests`
+
+## Full explorer (any name)
+
+`python -m influence.export_full graph.db bills.duckdb OUT` writes the whole graph as
+static shards (names list plus 72 adjacency shards, gzip). `web/explorer.html` reads them:
+search any of the 1.1 million names, get an automatic briefing (donors, recipients, co-funders,
+lobbying firms and clients, bills and who else lobbies them, behests, gifts, outside spending,
+lobbying interests that also fund a bill's author), a network map, and a chain tracer between
+two names. The artifact host only serves text types, so the published copy stores each .gz file
+base64-encoded as .b64.txt (`base64 -w0 f.json.gz > f.b64.txt`); the page decodes either form.
