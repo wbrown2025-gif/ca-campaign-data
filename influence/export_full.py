@@ -33,6 +33,17 @@ SPEND = {"paid": ("so", "si"), "state_paid": ("go", "gi")}         # totals by c
 BILL_NAME = re.compile(r"^([A-Z0-9]+?)\s+(\d+)\s+\((\d{4})-")
 
 
+# Row order of the explorer: money moved plus $500 per tie, summed in whole cents so the order is the same
+# on every run (float sums can come out in a different order and swap near-equal rows).
+RANK_SQL = """
+  create table rank as
+  with s as (
+    select id, sum(cast(round(coalesce(total,0)*100) as BIGINT)) cents, count(*) deg from (
+      select src id, total from links union all select dst id, total from links) group by id)
+  select s.id, row_number() over (order by cents + 50000*deg desc, s.id) - 1 r
+  from s join ents using (id)"""
+
+
 def log(*a):
     print(time.strftime("%H:%M:%S"), *a, file=sys.stderr, flush=True)
 
@@ -51,7 +62,7 @@ def main(argv=None):
     os.makedirs(os.path.join(out, "adj"), exist_ok=True)
     g = sqlite3.connect(graph)
     d = duckdb.connect()
-    d.execute("SET memory_limit='10GB'")
+    d.execute(f"SET memory_limit='{os.environ.get('INFLUENCE_MEM', '10GB')}'")
 
     log("reading links")
     links = pd.read_sql("select src, dst, type, total, n, first_date, last_date from links", g)
@@ -82,13 +93,7 @@ def main(argv=None):
     d.unregister("ents_df"); del ents
 
     log("ranking")
-    d.execute("""
-      create table rank as
-      with s as (
-        select id, sum(coalesce(total,0)) money, count(*) deg from (
-          select src id, total from links union all select dst id, total from links) group by id)
-      select s.id, row_number() over (order by money + 500*deg desc, s.id) - 1 r
-      from s join ents using (id)""")
+    d.execute(RANK_SQL)
     n = d.execute("select count(*) from rank").fetchone()[0]
     log("entities with links:", n)
 
@@ -102,13 +107,23 @@ def main(argv=None):
     except Exception as e:  # bills are optional
         log("no bill titles:", e)
 
+    tagged = {}
+    try:   # industry tags from influence.industries, when that step has run
+        for eid, tag, why in g.execute("select id, tag, why from tags order by id, tag"):
+            tagged.setdefault(eid, []).append([tag, why])
+    except sqlite3.OperationalError:
+        log("no industry tags in this graph")
+
     log("names")
     rows = d.execute("""select r.r, e.kind, e.name, coalesce(e.city,''), coalesce(e.detail,''),
-                               coalesce(e.ext_id,'')
+                               coalesce(e.ext_id,''), e.id
                         from rank r join ents e using (id) order by r.r""").fetchall()
     info = []
+    with gzip.open(os.path.join(out, "ids.txt.gz"), "wt", encoding="utf-8") as f:
+        for (gid,) in d.execute("select id from rank order by r").fetchall():
+            f.write(f"{gid}\n")
     with gzip.open(os.path.join(out, "names.txt.gz"), "wt", encoding="utf-8", compresslevel=9) as f:
-        for r, kind, name, city, detail, ext in rows:
+        for r, kind, name, city, detail, ext, gid in rows:
             clean = lambda s: s.replace("\t", " ").replace("\n", " ").strip()
             f.write(f"{KIND.get(kind, 'o')}\t{clean(name)}\t{clean(city).title()}\n")
             extra = {}
@@ -116,6 +131,8 @@ def main(argv=None):
                 extra["d"] = detail
             if ext:
                 extra["x"] = ext
+            if gid in tagged:
+                extra["i"] = tagged[gid]
             if kind == "bill":
                 m = BILL_NAME.match(name)
                 if m:
@@ -249,8 +266,9 @@ def main(argv=None):
               g.execute("select type, count(*), sum(total) from links group by type").fetchall()}
     kinds = dict(g.execute("select kind, count(*) from entities group by kind").fetchall())
     ranks = dict(d.execute("select id, r from rank").fetchall())
+    from .industries import LABELS
     manifest = {"n": n, "starts": starts, "types": TYPES, "kinds": KIND, "cap": CAP, "totals": totals, "kind_counts": kinds,
-                "built": time.strftime("%Y-%m-%d"), "meta": meta}
+                "built": time.strftime("%Y-%m-%d"), "meta": meta, "tags": LABELS}
     # handy entry points for the page
     for key, sql in [("bollinger_firm", "select id from entities where kind='firm' and ext_id='1415775'"),
                      ("bollinger_person", "select id from entities where kind='person' and ext_id='1342955'")]:

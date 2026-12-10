@@ -101,11 +101,23 @@ def load_calaccess(g, stage_path, log=print):
     officials = Officials()
     g.officials = officials
 
+    try:
+        canon = dict(con.execute("SELECT id, cid FROM canon").fetchall())
+    except duckdb.CatalogException:
+        canon = {}
+    files = {r[0] for r in con.execute("SELECT DISTINCT filer_id FROM cvr").fetchall()}
+    internal = {}       # filing id -> the internal id that carries its registered name
+    for a, b in canon.items():
+        if a in filers:
+            internal.setdefault(b, a)
+
     def fid_of(x):
         if not x:
             return None
         x = x.strip()
-        return x if x in filers else xref.get(x)
+        if x in canon:
+            return canon[x]
+        return x if x in files or x in filers else xref.get(x)
 
     # ---- candidates and the committees they control ----
     cand_of = {}
@@ -113,7 +125,7 @@ def load_calaccess(g, stage_path, log=print):
             "SELECT a, b, link_type, session FROM filer_links WHERE abs(link_type) IN (12011, 12019) AND session >= 2013"):
         c, m = (a, b) if lt > 0 else (b, a)
         if c in filers and m in filers:
-            cand_of.setdefault(m, set()).add(c)
+            cand_of.setdefault(canon.get(m, m), set()).add(c)
 
     office = {}
     for fid, od, dist in rows(con, """SELECT filer_id, arg_max(office_dscr, rpt_date), arg_max(dist_no, rpt_date)
@@ -139,9 +151,10 @@ def load_calaccess(g, stage_path, log=print):
         alt_name.setdefault(cid, nm)
 
     def committee(fid):
+        fid = canon.get(fid, fid)
         if fid in cmte_ent:
             return cmte_ent[fid]
-        f = filers.get(fid)
+        f = filers.get(fid) or filers.get(internal.get(fid))
         name = (f[0] if f and f[0] else None) or alt_name.get(fid) or f"Committee {fid}"
         detail = None
         if fid in office:

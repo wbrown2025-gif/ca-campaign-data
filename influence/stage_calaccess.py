@@ -17,6 +17,9 @@ Rules applied here so the graph never double counts:
 - Independent expenditures come from Form 496 (24-hour reports), the only form that names the
   target candidate or measure on every line.
 - Lobbying contributions (Forms 615/625/635) are kept only when the recipient side has no match.
+- Committees registered before the current system have two ids: the one on their own reports and an
+  internal one. Donors write either, so every committee id is mapped to the one that files reports
+  (see link_committee_ids); otherwise one committee splits in two and its gifts are counted twice.
 """
 import argparse, os, sys, time
 
@@ -227,8 +230,50 @@ def stage(raw, out, since="2019-01-01", lobby_since="2015-01-01", log=print):
                upper(trim(x.FIRM_CITY)) AS city, trim(x.SUBJ_NAML) AS subject, {D('x.PMT_DATE')} AS date,
                {num('x.AMOUNT')} AS amount
         FROM {R('LOTH_CD')} x JOIN lcvr c ON c.filing_id = x.FILING_ID AND c.amend_id = try_cast(x.AMEND_ID AS INT)""")
+    link_committee_ids(con, log)
     con.execute("CREATE TABLE stage_meta AS SELECT ? AS since, ? AS lobby_since, now() AS staged_at", [since, lobby_since])
     con.close()
+
+
+def link_committee_ids(con, log=print):
+    """Map every committee id to the id the committee files under, then drop the giver-side copies of gifts
+    the recipient reported. Safe to run again on a staged file."""
+    con.execute("""CREATE OR REPLACE TABLE canon AS
+        WITH files AS (SELECT DISTINCT filer_id FROM cvr),
+             pairs AS (SELECT xref_id a, filer_id b FROM xref UNION SELECT filer_id, xref_id FROM xref)
+        SELECT a AS id, min(b) AS cid FROM pairs
+        WHERE a IS NOT NULL AND b IN (SELECT filer_id FROM files) AND a NOT IN (SELECT filer_id FROM files)
+        GROUP BY a""")
+    log(f"canon ids          {con.execute('SELECT COUNT(*) FROM canon').fetchone()[0]:>12,} rows")
+    for t, col in (("rcpt", "donor_cmte_id"), ("late", "other_cmte_id"), ("expn", "payee_cmte_id"), ("lccm", "recip_id")):
+        n = con.execute(f"UPDATE {t} SET {col} = c.cid FROM canon c WHERE c.id = {t}.{col}").fetchone()[0]
+        log(f"  {t}.{col}: {n:,} ids mapped to the filing id")
+    # Recipients named without an id: use the id of the one filing committee with exactly that name.
+    con.execute("""CREATE OR REPLACE TEMP TABLE uname AS
+        WITH fn AS (SELECT DISTINCT filer_id, upper(trim(regexp_replace(filer_name, '[^A-Za-z0-9]+', ' ', 'g'))) nm FROM cvr
+                    WHERE filer_name IS NOT NULL)
+        SELECT nm, min(filer_id) fid FROM fn GROUP BY nm HAVING count(DISTINCT filer_id) = 1""")
+    key = "upper(trim(regexp_replace({}, '[^A-Za-z0-9]+', ' ', 'g')))"
+    con.execute(f"""UPDATE late SET other_cmte_id = u.fid FROM uname u
+                    WHERE late.sched = 'F497P2' AND late.other_cmte_id IS NULL AND u.nm = {key.format('late.last')}""")
+    con.execute(f"""UPDATE expn SET payee_cmte_id = u.fid FROM uname u
+                    WHERE expn.code IN ('CTB','MON','IKD','TSF') AND expn.payee_cmte_id IS NULL
+                      AND u.nm = {key.format('expn.last')}""")
+    before = con.execute("SELECT (SELECT COUNT(*) FROM late), (SELECT COUNT(*) FROM expn), (SELECT COUNT(*) FROM lccm)").fetchone()
+    # A late gift made (497 part 2) is the same gift as the recipient's 460 line or its own 497 part 1.
+    con.execute("""DELETE FROM late l WHERE l.sched = 'F497P2' AND l.other_cmte_id IS NOT NULL AND (
+        EXISTS (SELECT 1 FROM rcpt r WHERE r.filer_id = l.other_cmte_id AND r.amount = l.amount
+                AND abs(datediff('day', r.date, l.date)) <= 3)
+        OR EXISTS (SELECT 1 FROM late p WHERE p.sched = 'F497P1' AND p.filer_id = l.other_cmte_id AND p.amount = l.amount
+                AND abs(datediff('day', p.date, l.date)) <= 3))""")
+    # Gifts a committee reports making to a committee that reports its own receipts are counted from the recipient.
+    con.execute("""DELETE FROM expn e WHERE e.code IN ('CTB','MON','IKD','TSF') AND e.payee_cmte_id IS NOT NULL
+                   AND e.payee_cmte_id IN (SELECT DISTINCT filer_id FROM rcpt)""")
+    con.execute("""DELETE FROM lccm l WHERE l.recip_id IS NOT NULL AND EXISTS (
+        SELECT 1 FROM rcpt r WHERE r.filer_id = l.recip_id AND r.amount = l.amount AND abs(datediff('day', r.date, l.date)) <= 5)""")
+    after = con.execute("SELECT (SELECT COUNT(*) FROM late), (SELECT COUNT(*) FROM expn), (SELECT COUNT(*) FROM lccm)").fetchone()
+    log(f"  giver-side duplicates dropped: late {before[0] - after[0]:,}, payments {before[1] - after[1]:,}, "
+        f"lobbyist gifts {before[2] - after[2]:,}")
 
 
 def main(argv=None):

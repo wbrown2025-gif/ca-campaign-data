@@ -83,6 +83,11 @@ td.n,th.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 .start button{text-align:left;font:15px Overpass,sans-serif;background:var(--panel);border:1px solid var(--rule);border-radius:8px;padding:12px 14px;color:var(--ink);cursor:pointer;min-height:44px}
 .start button b{display:block;font-size:16px}
 .note{font-size:14px;color:var(--mute);max-width:80ch}
+.pl{margin:6px 0 0;padding-left:18px;font-size:15px}.pl li{margin:5px 0}
+a.tcard{display:block;text-decoration:none;background:var(--panel);border:1px solid var(--rule);border-radius:8px;padding:12px 14px;color:var(--ink);min-height:44px}
+a.tcard b{display:block;font-size:16px}
+.tlead h4{margin:18px 0 2px;font-size:17px}
+.tags span[title]{border-bottom:1px dotted var(--mute);cursor:help}
 section{border-bottom:1px solid var(--rule)}
 footer{font-size:14px;color:var(--mute)}
 #boot{font-size:15px;color:var(--mute);margin-top:8px;min-height:1.5em}
@@ -120,7 +125,10 @@ footer{font-size:14px;color:var(--mute)}
 
 <main id="main">
 <section class="band" id="home"><div class="wrap">
-<h2>Places to start</h2>
+<h2>Where to start digging</h2>
+<p class="note">Industries traced bill by bill, and patterns that only show up when filings are put side by side. Each one is a lead to read, not a finding.</p>
+<div id="digbox"><p class="wait">Loading the leads…</p></div>
+<h2 style="margin-top:28px">Places to start</h2>
 <p class="note">The biggest names of each kind, by money moved and number of ties. Search above for anyone else.</p>
 <div class="start" id="startbox"></div>
 </div></section>
@@ -133,6 +141,7 @@ footer{font-size:14px;color:var(--mute)}
 <div class="glance" id="pfigs"></div>
 <div id="npbox"></div>
 <div id="spend"></div>
+<div class="leads" id="pats"></div>
 <div class="leads" id="leads"></div>
 </div>
 <div class="stage" id="stage"><canvas id="cv" aria-label="Network map of this name and its closest ties"></canvas>
@@ -144,6 +153,8 @@ footer{font-size:14px;color:var(--mute)}
 <nav class="toc" id="toc"></nav>
 <section class="band" id="ties"><div class="wrap" id="tables"></div></section>
 </div>
+
+<section class="band" id="topic" hidden><div class="wrap" id="topicbox"></div></section>
 
 <section class="band" id="tracer"><div class="wrap">
 <h2>How are two names connected?</h2>
@@ -169,6 +180,9 @@ footer{font-size:14px;color:var(--mute)}
 <li>National political groups: IRS Form 8872 reports of Section 527 organizations since 2019, for groups based in California or that gave $10,000 or more to California committees: their donors ($1,000 or more), their payments and their officers.</li>
 <li>State payments: Open FI$Cal vendor transactions, July 2021 through May 2026, totaled by department, vendor and spending category. Payroll deductions, confidential payees and most payments to other governments are left out; vendors new to the records appear at $250,000 or more.</li>
 <li>Cities: San Francisco Ethics Commission and Los Angeles City Ethics Commission open data since 2010: contributions and spending for city races and measures, independent spending, lobbying fees, registered lobbyists, San Francisco lobbyists' contacts with officials, Los Angeles offices and projects lobbied, and Los Angeles behested payments. Committees that also file with the state are counted once, from CAL-ACCESS. New city donors appear at $500 or more.</li>
+<li>Industry tags: from a company's own name, the business description it gave when it registered to lobby in Sacramento or Washington, the FPPC's industry category for lobbyist employers, its IRS exempt type and activity code, or its donors (a committee or group that took half of $100,000 or more from one industry). Each tag shows its reason. A tag from a keyword can be wrong.</li>
+<li>Topics: bills whose titles match the topic since 2019, the side each group took in the latest analysis that lists it, each lawmaker's last recorded vote, and gifts to the committees each lawmaker controls. "The industry" means tagged companies and trade groups; advocacy groups and charities are counted as interested groups instead. Money from employees comes from the employer donors wrote on state filings.</li>
+<li>Patterns: money around votes (gifts within 30 days before or after a lawmaker's vote on a bill the donor lobbied or took a side on), shared vendors (a vendor paid by a candidate's campaign and by an outside group supporting that candidate, leaving out vendors with more than 150 payers), coworker bundles (five or more people naming one employer, each giving $500 or more to one candidate committee on one day), LLC clusters (three or more differently named LLCs giving to one committee on one day), and hidden-donor money (gifts from 501(c)(4) and 501(c)(6) groups, directly or through committees they fund, counted in proportion). None of these is evidence of wrongdoing on its own.</li>
 <li>Names are matched on normalized spelling, and people also on city. "Also in the records as" and "probably the same person" are name matches only: check them before quoting.</li>
 <li>Each profile shows the largest 250 ties of each kind; counts and totals cover all of them. Receipt links open the filing on cal-access.sos.ca.gov, the FEC, LDA.gov or the Los Angeles Ethics Commission.</li>
 </ul>
@@ -263,8 +277,10 @@ function wireSearch(input,box,pick,kinds){let items=[],sel=-1,timer;
 // ---------- profile ----------
 let cur=null,trail=[];
 function go(r,push=true){if(push&&location.hash!=='#e='+r)history.pushState(null,'','#e='+r);show(r)}
-window.addEventListener('popstate',()=>route());
-function route(){const m=location.hash.match(/^#e=(\d+)/);if(m&&M&&+m[1]<M.n)show(+m[1]);else{ $('#profile').hidden=true;$('#home').hidden=false}}
+window.addEventListener('popstate',()=>route());window.addEventListener('hashchange',()=>route());
+function route(){const h=location.hash;let m=h.match(/^#e=(\d+)/);if(m&&M&&+m[1]<M.n){if(+m[1]!==cur||$('#profile').hidden)show(+m[1]);return}
+ m=h.match(/^#topic=([a-z0-9]+)/);if(m){showTopic(m[1]);return}
+ if(!h||h==='#'||h==='#home'){$('#profile').hidden=true;$('#topic').hidden=true;$('#home').hidden=false}}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(b){e.preventDefault();go(+b.dataset.go);$('#profile').scrollIntoView({behavior:'smooth'})}});
 function extLink(r,e){const k=K[r],x=e.x,d=e.d||'';const out=[];
  if(k==='b'){const m=NM[r].match(/^([A-Z0-9]+?)\s+(\d+)\s+\((\d{4})-(\d{2})/);if(m){const y=+m[3];out.push(`<a href="https://leginfo.legislature.ca.gov/faces/billNavClient.xhtml?bill_id=${y}${y+1}0${m[1]}${m[2]}" target="_blank" rel="noopener">Bill text and history on leginfo</a>`)}}
@@ -275,14 +291,14 @@ function extLink(r,e){const k=K[r],x=e.x,d=e.d||'';const out=[];
  return out.join(' · ')}
 const rowsOf=(e,t,d)=>G(e,t,d).rows.map(x=>({r:x[0],a:x[1]||0,n:x[2],f0:x[3],f1:x[4],fid:x[5],note:x[6],cat:x[7]}));
 let token=0;
-async function show(r){const my=++token;cur=r;$('#home').hidden=true;$('#profile').hidden=false;
+async function show(r){const my=++token;cur=r;$('#home').hidden=true;$('#topic').hidden=true;$('#profile').hidden=false;$('#pats').innerHTML='';
  if(trail[trail.length-1]!==r){trail=trail.filter(x=>x!==r);trail.push(r);trail=trail.slice(-6)}
  $('#crumbs').innerHTML=trail.length>1?'Recently opened: '+trail.slice(0,-1).map(L).join(' '):'';
  $('#who').innerHTML=`<h2>${esc(name(r))}</h2><div class="k">Loading…</div>`;$('#leads').innerHTML='';$('#tables').innerHTML='';$('#pfigs').innerHTML='';
  const e=await rec(r);if(my!==token)return;
  const same=sameAs(r);
- $('#who').innerHTML=`<h2>${esc(name(r))}</h2><div class="k">${esc(e.np?'Nonprofit':kindName(r))}${CT[r]?' · '+esc(CT[r]):''}${e.d&&e.d!==e.st?' · '+esc(e.d):''}${e.x&&!(e.np&&e.np.ein===e.x)?' · '+esc(idLabel(e.x)):''}</div>${e.t||e.au?`<p style="margin:6px 0 0">${NM[r].includes(e.t||'~~')?'':esc(e.t)}${e.au?` <span class="rc">Author: ${esc(e.au)}</span>`:''}${e.st?` <span class="rc">Status: ${esc(e.st)}</span>`:''}</p>`:''}<div>${extLink(r,e)}</div>${same.length?`<p class="rc" style="margin-top:6px">Also in the records as (name match, check before relying on it): ${same.map(x=>L(x)+' <span class="rc">'+esc(kindName(x).toLowerCase())+(CT[x]?', '+esc(CT[x]):'')+(NM[x]===NM[r]&&K[x]===K[r]?', separate filer':'')+'</span>').join(', ')}</p>`:''}`;
- figures(r,e);tables(r,e);map(r,e);
+ $('#who').innerHTML=`<h2>${esc(name(r))}</h2><div class="k">${esc(e.np?'Nonprofit':kindName(r))}${CT[r]?' · '+esc(CT[r]):''}${e.d&&e.d!==e.st?' · '+esc(e.d):''}${e.x&&!(e.np&&e.np.ein===e.x)?' · '+esc(idLabel(e.x)):''}</div>${e.t||e.au?`<p style="margin:6px 0 0">${NM[r].includes(e.t||'~~')?'':esc(e.t)}${e.au?` <span class="rc">Author: ${esc(e.au)}</span>`:''}${e.st?` <span class="rc">Status: ${esc(e.st)}</span>`:''}</p>`:''}<div>${extLink(r,e)}</div>${tagLine(e)}${same.length?`<p class="rc" style="margin-top:6px">Also in the records as (name match, check before relying on it): ${same.map(x=>L(x)+' <span class="rc">'+esc(kindName(x).toLowerCase())+(CT[x]?', '+esc(CT[x]):'')+(NM[x]===NM[r]&&K[x]===K[r]?', separate filer':'')+'</span>').join(', ')}</p>`:''}`;
+ figures(r,e);tables(r,e);map(r,e);patternBlock(r);
  $('#leads').innerHTML='<p class="wait">Reading the filings around this name…</p>';
  try{const ls=await briefing(r,e,same);if(my!==token)return;$('#leads').innerHTML=ls.length?`<h3 style="margin-top:6px">What the filings show</h3>`+ls.map(l=>`<div class="lead"><strong>${l[0]}</strong><p>${l[1]}</p>${l[2]?`<div class="rc">${l[2]}</div>`:''}</div>`).join(''):'<p class="wait">Only a few filings mention this name. The ties below are everything on record.</p>'}catch(err){console.error(err);$('#leads').innerHTML='<p class="wait">Could not finish the briefing: '+esc(err.message)+'</p>'}}
 const GL=[['Money coming in',[[0,1,'Donations received'],[19,1,'Federal or national contributions received'],[1,1,'Paid to it by campaigns'],[21,1,'State payments received'],[5,1,'Behested payments received'],[15,1,'Grants received'],[2,1,'Lobbying fees received']]],
@@ -495,6 +511,72 @@ $('#tgo').onclick=async()=>{if(ta==null)ta=search($('#ta').value,1)[0];if(tb==nu
   $('#tout').innerHTML=h}catch(err){$('#tout').innerHTML='<p class="wait">Search failed: '+esc(err.message)+'</p>'}finally{$('#tgo').disabled=false}};
 $('#ta').addEventListener('input',()=>ta=null);$('#tb').addEventListener('input',()=>tb=null);
 
+// ---------- industry tags, patterns and topics ----------
+let PATS=null,TOPS=null;
+const pats=()=>PATS||(PATS=gz('patterns.json.gz').then(t=>JSON.parse(t)).catch(e=>{PATS=null;throw e}));
+const tops=()=>TOPS||(TOPS=gz('topics.json.gz').then(t=>JSON.parse(t)).catch(e=>{TOPS=null;throw e}));
+const R0=x=>typeof x==='number'?L(x):esc(tc(x??''));
+const ymdTxt=d=>{d=String(d||'');return d.length===8?`${+d.slice(4,6)}/${+d.slice(6,8)}/${d.slice(0,4)}`:''};
+const gapTxt=g=>g===0?'the same day as':g>0?`${g} day${g===1?'':'s'} before`:`${-g} day${g===-1?'':'s'} after`;
+const REL={s:'supported',o:'opposed',l:'lobbied on'},VOTE={y:'yes',n:'no'};
+const plural=(n,w)=>`${num(n)} ${w}${n===1?'':'s'}`;
+const TAGNAME=t=>(M.tags||{})[t]||t;
+function tagLine(e){if(!e.i||!e.i.length)return'';const ind=e.i.filter(x=>x[0]!=='c4'&&x[0]!=='c6'),dk=e.i.filter(x=>x[0]==='c4'||x[0]==='c6');let h='';
+ if(ind.length)h+=`<p class="rc tags" style="margin-top:6px">Industry: ${ind.map(x=>`<span title="${esc('Why: '+x[1])}">${esc(TAGNAME(x[0]))}</span>`).join(', ')} <span class="rc">(hover for the reason)</span></p>`;
+ if(dk.length)h+=`<p class="rc" style="margin-top:4px"><b>Does not have to name its donors publicly.</b> ${esc(dk[0][1])}</p>`;return h}
+const block=(title,expl,items,more)=>items.length?`<div class="lead"><strong>${title}</strong>${expl?`<p>${expl}</p>`:''}<ul class="pl">${items.join('')}</ul>${more||''}</div>`:'';
+async function patternBlock(r){const box=$('#pats');let P;try{P=await pats()}catch(err){return}if(cur!==r)return;const p=P.p[String(r)];if(!p)return;const w=P.window||30,h=[];
+ const near=(b)=>`closest: ${usd(b[4])} on ${ymdTxt(b[3])}, ${gapTxt(b[5])} the ${VOTE[b[1]]} vote on ${R0(b[0])} (the donor ${REL[b[6]]||'lobbied on'} it${b[8]?', and the vote went its way':''}) ${receipt(b[7])}`;
+ if(p.vm)h.push(block(`Money around votes: ${plural(p.vm[0],'donor')}, ${short(p.vm[1])}`,`Gifts that landed within ${w} days, before or after, of this lawmaker's vote on a bill the donor lobbied or took a public side on.`,p.vm[2].map(x=>`<li>${R0(x[0])} gave ${usd(x[1])} in ${plural(x[2],'gift')} near votes on ${plural(x[3],'bill')}; ${near(x[5][0])}</li>`)));
+ if(p.vmd)h.push(block(`Gifts close to votes: ${plural(p.vmd[0],'lawmaker')}, ${short(p.vmd[1])}`,`Gifts it made within ${w} days of a lawmaker's vote on a bill it lobbied or took a side on.`,p.vmd[2].map(x=>`<li>To ${R0(x[0])}: ${usd(x[1])} in ${plural(x[2],'gift')} near votes on ${plural(x[3],'bill')}; ${near(x[5][0])}</li>`)));
+ if(p.sv)h.push(block(`Same vendor as outside groups helping it: ${plural(p.sv[0],'vendor')}`,`Vendors this candidate's own campaign paid that outside groups spending to support the candidate also paid. Outside groups may not coordinate with the campaign; a shared vendor is a common place to check.`,p.sv[2].map(x=>`<li>${R0(x[0])}: ${usd(x[1])} from the campaign, ${usd(x[2])} from ${x[3].map(R0).join(', ')}</li>`)));
+ if(p.svv)h.push(block(`Paid by both a campaign and the outside groups helping it`,`It was paid by a candidate's own campaign and by outside groups spending to support that candidate.`,p.svv[2].map(x=>`<li>${R0(x[0])}'s campaign paid ${usd(x[1])}; outside groups supporting ${R0(x[0])} paid ${usd(x[2])} (${x[3].map(R0).join(', ')})</li>`)));
+ if(p.svi)h.push(block(`Shares vendors with the campaigns it helps`,`Vendors it paid while spending to support a candidate whose own campaign paid the same vendor.`,p.svi[2].map(x=>`<li>Paid ${R0(x[1])} ${usd(x[3])} while supporting ${R0(x[0])}, whose campaign paid ${R0(x[1])} ${usd(x[2])}</li>`)));
+ if(p.bu)h.push(block(`Coworkers giving on the same day: ${plural(p.bu[0],'cluster')}, ${short(p.bu[1])}`,`Five or more people naming the same employer, each giving $500 or more on one day.`,p.bu[2].map(x=>`<li>${ymdTxt(x[3])}: ${x[4]} people naming ${x[2]!=null?R0(x[2]):esc(tc(x[1]))} as employer gave ${R0(x[0])} ${usd(x[5])} ${receipt(x[6])}<div class="rc">${x[7].slice(0,8).map(z=>R0(z[0])+' '+short(z[1])).join(', ')}</div></li>`)));
+ if(p.bue)h.push(block(`Its employees gave together: ${plural(p.bue[0],'day')}`,`Days when five or more people naming it as their employer each gave $500 or more to one candidate committee.`,p.bue[2].map(x=>`<li>${ymdTxt(x[1])}: ${x[2]} people gave ${R0(x[0])} ${usd(x[3])} ${receipt(x[4])}</li>`)));
+ if(p.bup)h.push(block(`Gave alongside coworkers`,`This person was one of five or more people naming the same employer who each gave $500 or more to one committee on the same day.`,p.bup[2].map(x=>`<li>${ymdTxt(x[2])}: one of ${x[3]} people naming ${esc(tc(x[1]))} who gave ${R0(x[0])} that day ${receipt(x[4])}</li>`)));
+ if(p.llc)h.push(block(`LLC clusters: ${plural(p.llc[0],'day')}, ${short(p.llc[1])}`,`Days when three or more differently named LLCs gave to the same committee. LLCs can share owners that the filings do not show.`,p.llc[2].map(x=>`<li>${ymdTxt(x[1])}: ${x[2]} LLCs gave ${R0(x[0])} ${usd(x[3])} ${receipt(x[4])}<div class="rc">${x[5].map(z=>R0(z[0])+' '+short(z[1])+(z[2]?' ('+esc(z[2])+')':'')).join(', ')}</div></li>`)));
+ if(p.llcm)h.push(block(`Gave in an LLC cluster`,`It was one of three or more LLCs that gave to the same committee on the same day.`,p.llcm[2].map(x=>`<li>${ymdTxt(x[1])}: one of ${x[2]} LLCs that gave ${R0(x[0])} ${usd(x[3])} together ${receipt(x[4])}</li>`)));
+ if(p.dm){const [n,dark,rows,tot,dir,via]=p.dm;h.push(block(`${pct(dark,tot)} of its money traces to groups that do not have to name their donors`,`About ${usd(dark)} of the ${usd(tot)} it received: ${usd(dir)} straight from 501(c)(4) and 501(c)(6) groups, and about ${usd(via)} through committees that took money from them (each counted in proportion to its own share).`,rows.map(z=>`<li>${R0(z[0])}: ${usd(z[1])} ${z[2]==='v'?'<span class="rc">(its share passed through this committee)</span>':`<span class="rc">(501(c)(${z[2]==='c6'?6:4}) group)</span>`}</li>`)))}
+ if(p.dmi){const [n,dark,rows,tot]=p.dmi;h.push(block(`Outside help funded by groups that do not name their donors: about ${short(dark)}`,`Of the ${usd(tot)} outside groups spent to support it, about ${usd(dark)} traces to 501(c)(4) and 501(c)(6) money, counted in proportion to each spender's own funding.`,rows.map(z=>`<li>${R0(z[0])} spent ${usd(z[1])}, about ${usd(z[2])} of it from such groups</li>`)))}
+ box.innerHTML=h.length?`<h3 style="margin-top:6px">Patterns worth a look</h3><p class="note" style="margin-top:-8px">These put side by side filings that are usually read separately. None shows wrongdoing on its own: each is a place to open the filings and read.</p>`+h.join(''):''}
+const LK={split:['The industry is on both sides','Bills where companies or trade groups in this industry took opposite sides in the latest analysis. Often a fight between rivals.'],
+ rival:['Paid by one side of a split','Lawmakers who voted with one side of a split industry and took money from the companies on that side.'],
+ sponsor:['The sponsor paid the author','A group that sponsored the bill (often it brought the bill to the author) gave money to the author.'],
+ late:['Money close to the vote','Gifts from groups with a side on the bill, within 30 days before or after the lawmaker\'s vote.'],
+ author:['Authors paid by the sides','Bill authors who took money from groups that supported or opposed their own bill.'],
+ against:['Voted against their donors','Lawmakers who voted against groups that have given them $10,000 or more, on votes with at least three yes and three no votes.'],
+ employees:['The industry\'s employees as donors','People who named the industry\'s big companies as employer, giving to one lawmaker or candidate (state filings).']};
+const LEAN={s:'Industry for',o:'Industry against',split:'Industry split'};
+const money2=arr=>arr.map(f=>R0(f[0])+' '+short(f[1])).join(', ');
+function leadLi(x){switch(x.k){
+ case 'split':return`<li>${R0(x.b)}: for, ${x.s.map(R0).join(', ')}; against, ${x.o.map(R0).join(', ')}</li>`;
+ case 'rival':return`<li>${R0(x.c)} voted ${VOTE[x.v]} on ${R0(x.b)}, the side taken by ${money2(x.from)}, and has taken ${usd(x.amt)} from them${x.other?`; ${usd(x.other)} from the industry's other side`:''}</li>`;
+ case 'sponsor':return`<li>${x.from.map(f=>R0(f[0])).join(', ')} sponsored ${R0(x.b)} and gave its author ${R0(x.c)} ${usd(x.amt)}</li>`;
+ case 'author':return`<li>${R0(x.c)} authored ${R0(x.b)}: ${usd(x.sup)} from groups for it${x.from_s.length?' ('+money2(x.from_s)+')':''}, ${usd(x.opp)} from groups against it${x.from_o.length?' ('+money2(x.from_o)+')':''}</li>`;
+ case 'late':return`<li>${R0(x.c)} voted ${VOTE[x.v]} on ${R0(x.b)} (${ymdTxt(x.vd)}): ${x.from.map(f=>`${R0(f[0])} ${short(f[1])}, ${gapTxt(f[2])} the vote, ${f[3]==='s'?'for':'against'} the bill`).join('; ')}</li>`;
+ case 'against':return`<li>${R0(x.c)} voted ${VOTE[x.v]} on ${R0(x.b)} (${x.y} to ${x.n}) against ${money2(x.from)}</li>`;
+ case 'employees':return`<li>${R0(x.c)}: ${usd(x.amt)} from ${plural(x.people,'person')} naming ${x.emp.map(e=>esc(tc(e[0]))).join(', ')}</li>`}return''}
+async function showTopic(id){$('#home').hidden=true;$('#profile').hidden=true;$('#topic').hidden=false;const box=$('#topicbox');box.innerHTML='<p class="wait">Loading the topic…</p>';let T;
+ try{T=await tops()}catch(err){box.innerHTML='<p class="wait">Could not load the topics: '+esc(err.message)+'</p>';return}
+ const t=T.topics.find(x=>x.id===id);if(!t){box.innerHTML='<p class="wait">No such topic.</p>';return}
+ let h=`<p class="crumbs"><a href="#">Home</a> ${T.topics.filter(x=>x.id!==id).map(x=>`<a href="#topic=${x.id}">${esc(x.title)}</a>`).join(' ')}</p><h2>${esc(t.title)}</h2>
+ <p class="note">${esc(t.blurb)} ${plural(t.nbills,'bill')} since 2019 match by title. "The industry" here means companies and trade groups tagged ${esc(t.industry_labels.join(', ').toLowerCase())}; advocacy groups and charities count as interested groups. A side is a group's position in the latest analysis that lists it; a vote is the lawmaker's last recorded vote. These are leads to read, not findings.</p><div class="tlead">`;
+ for(const k of Object.keys(LK)){const xs=t.leads.filter(x=>x.k===k);if(!xs.length)continue;h+=`<h4>${LK[k][0]} <span class="rc">${xs.length}${xs.length>=40?'+':''}</span></h4><p class="rc" style="margin:0">${LK[k][1]}</p><ul class="pl">${xs.slice(0,k==='late'||k==='against'?15:25).map(leadLi).join('')}</ul>`}
+ h+=`</div><h3 style="margin-top:26px">Bills</h3><div style="overflow:auto"><table><thead><tr><th>Bill</th><th class="n">Groups for</th><th class="n">Against</th><th class="n">Lobbied</th><th>Industry</th><th class="n">Last votes, yes to no</th></tr></thead><tbody>${t.bills.map(b=>`<tr><td>${R0(b.b)}${b.sp.length?`<div class="rc">Sponsor: ${b.sp.map(R0).join(', ')}</div>`:''}</td><td class="n">${b.s}</td><td class="n">${b.o}</td><td class="n">${b.l}</td><td>${LEAN[b.lean]||''}${b.si.length?`<div class="rc">For: ${b.si.slice(0,3).map(R0).join(', ')}</div>`:''}${b.oi.length?`<div class="rc">Against: ${b.oi.slice(0,3).map(R0).join(', ')}</div>`:''}</td><td class="n">${b.y||b.n?b.y+' to '+b.n:''}</td></tr>`).join('')}</tbody></table></div>
+ <h3 style="margin-top:26px">Lawmakers and candidates</h3><p class="note">Money from the industry counts gifts from its companies, trade groups and their PACs to the committees each person controls. Employees means people who named one of the industry's big companies as employer (state filings).</p><div style="overflow:auto"><table><thead><tr><th>Name</th><th class="n">Votes on these bills</th><th class="n">With the industry</th><th class="n">Against it</th><th class="n">From the industry</th><th class="n">From its employees</th></tr></thead><tbody>${t.lawmakers.map(x=>`<tr><td>${R0(x[0])}<div class="rc">${esc(x[1])}</div></td><td class="n">${x[2]||''}</td><td class="n">${x[3]||''}</td><td class="n">${x[4]||''}</td><td class="n">${x[5]?usd(x[5]):''}${x[6].length?`<div class="rc">${money2(x[6].slice(0,2))}</div>`:''}</td><td class="n">${x[7]?usd(x[7]):''}</td></tr>`).join('')}</tbody></table></div>
+ <h3 style="margin-top:26px">Most active groups</h3><div style="overflow:auto"><table><thead><tr><th>Group</th><th class="n">Bills supported</th><th class="n">Opposed</th><th class="n">Lobbied</th><th>Tagged as</th></tr></thead><tbody>${t.groups.map(x=>`<tr><td>${R0(x[0])}</td><td class="n">${x[1]||''}</td><td class="n">${x[2]||''}</td><td class="n">${x[3]||''}</td><td>${x[4].map(z=>esc(TAGNAME(z))).join(', ')}</td></tr>`).join('')}</tbody></table></div>`;
+ box.innerHTML=h;window.scrollTo({top:$('#topic').offsetTop-10})}
+async function dig(){const box=$('#digbox');try{const [T,P]=await Promise.all([tops(),pats()]);const tp=P.top||{};
+ let h=`<div class="start">${T.topics.map(t=>`<a class="tcard" href="#topic=${t.id}"><b>${esc(t.title)}</b><span class="rc">${plural(t.nbills,'bill')} · ${plural(Object.values(t.counts).reduce((a,b)=>a+b,0),'lead')}</span></a>`).join('')}</div><div class="leads">`;
+ h+=block('Biggest money around votes','Donors who gave a lawmaker money within 30 days of that lawmaker\'s vote on a bill the donor took a side on, where the vote went the donor\'s way.',(tp.vm||[]).slice(0,8).map(x=>`<li>${R0(x[1])} gave ${R0(x[0])} ${usd(x[2])} around votes on ${plural(x[4],'bill')} (${x[5]} went its way)</li>`));
+ h+=block('Same vendor on both sides of the line','A vendor paid by a candidate\'s campaign and by outside groups supporting that candidate.',(tp.sv||[]).slice(0,8).map(x=>`<li>${R0(x[1])}: ${usd(x[2])} from ${R0(x[0])}'s campaign, ${usd(x[3])} from outside groups helping ${R0(x[0])}</li>`));
+ h+=block('Coworkers giving on the same day','Five or more people naming one employer, each giving $500 or more to one candidate on one day.',(tp.bu||[]).slice(0,8).map(x=>`<li>${ymdTxt(x[2])}: ${x[3]} people from ${esc(tc(x[1]))} gave ${R0(x[0])} ${usd(x[4])}</li>`));
+ h+=block('LLC clusters','Three or more differently named LLCs giving to one committee on one day.',(tp.llc||[]).slice(0,8).map(x=>`<li>${ymdTxt(x[1])}: ${x[2]} LLCs gave ${R0(x[0])} ${usd(x[3])}</li>`));
+ h+=block('Hidden-donor money: committees','Committees with the most money from 501(c)(4) and 501(c)(6) groups, directly or one step back.',(tp.dm||[]).slice(0,8).map(x=>`<li>${R0(x[0])}: ${usd(x[1])} of ${usd(x[2])} (${pct(x[1],x[2])})</li>`));
+ h+=block('Hidden-donor money: candidates and measures','Outside spending in support, weighted by how much of each spender\'s money came from such groups.',(tp.dmi||[]).slice(0,8).map(x=>`<li>${R0(x[0])}: about ${usd(x[1])} of ${usd(x[2])} in outside support</li>`));
+ box.innerHTML=h+'</div>'}catch(err){box.innerHTML='<p class="wait">Could not load the leads: '+esc(err.message)+'</p>'}}
+
 // ---------- boot ----------
 (async()=>{try{M=JSON.parse(await gz('manifest.json'));
  $('#boot').textContent=`Loading ${(M.n/1e6).toFixed(1)} million names…`;
@@ -510,7 +592,7 @@ $('#ta').addEventListener('input',()=>ta=null);$('#tb').addEventListener('input'
  const firsts={};for(let j=0;j<K.length&&Object.keys(firsts).length<Object.keys(KINDS).length;j++){if(!firsts[K[j]])firsts[K[j]]=j}
  const picks=[];if(M.bollinger_firm!=null)picks.push([M.bollinger_firm,"Chris Bollinger's lobbying firm"]);for(const k of ['k','c','o','p','f','l','a','b','m'])if(firsts[k]!=null)picks.push([firsts[k],'Largest '+KINDS[k][0].toLowerCase()+' on record']);
  $('#startbox').innerHTML=picks.map(([r,why])=>`<button type="button" data-go="${r}"><b>${esc(clip(name(r),60))}</b><span class="rc">${esc(why)}</span></button>`).join('');
- route()}catch(err){console.error(err);$('#boot').textContent='Could not load the records: '+err.message}})();
+ route();dig()}catch(err){console.error(err);$('#boot').textContent='Could not load the records: '+err.message}})();
 }
 </script>
 </body>
