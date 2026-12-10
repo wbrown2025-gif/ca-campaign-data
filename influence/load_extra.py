@@ -55,8 +55,20 @@ def load_bills(g, path, log=print):
         ents[(session, kind, num)] = e
     log(f"  bills: {len(ents):,}")
     legis = {}
-    for name, house, session, full in rows(con, "SELECT DISTINCT name, house, session, full_name FROM legislators"):
-        legis[(name, house, session)] = off.resolve(g, full or name, "Senator" if house == "S" else "Assembly Member", L)
+    seat = {}
+    for name, house, session, full, party, dist in rows(con, """SELECT DISTINCT name, house, session, full_name, party, district
+                                                           FROM legislators ORDER BY session"""):
+        e = legis[(name, house, session)] = off.resolve(g, full or name, "Senator" if house == "S" else "Assembly Member", L)
+        num = "".join(ch for ch in (dist or "") if ch.isdigit()).lstrip("0")
+        if e and num:
+            pty = {"DEM": "Democratic", "REP": "Republican"}.get((party or "").upper(), (party or "").title())
+            seat[e] = f"{pty} | State {'Senate' if house == 'S' else 'Assembly'} {num}".strip(" |")
+    # The roll-call roster is the authority on a sitting lawmaker's seat: the race list in the nightly file
+    # numbers some Assembly contests rather than districts. Statewide offices someone ran for are kept.
+    for e, label in seat.items():
+        cur = g.rows[e - 1][7]
+        if not cur or cur.startswith(("Senator", "Assembly Member")) or "State Assembly" in cur or "State Senate" in cur:
+            g.rows[e - 1][7] = label
     for session, kind, num, author, house in rows(con, 
             "SELECT session, kind, num, author_name, house FROM authors WHERE author_name IS NOT NULL"):
         o = legis.get((author, house, session)) or off.resolve(g, author, None, L)

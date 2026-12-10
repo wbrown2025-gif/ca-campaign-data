@@ -3,6 +3,7 @@
 Entity keys line up with load_campaigns in build_graph.py: committees and candidates are keyed by
 state filer id, so the nightly database's race and party details attach to the same nodes.
 """
+import bisect
 import re
 from collections import Counter, defaultdict
 
@@ -21,6 +22,29 @@ CAND_NAME = re.compile(r"^(?:RE ?ELECT |ELECT |COMMITTEE TO (?:RE ?)?ELECT |FRIE
                        r"(?:ASSEMBLY|SENATE|GOVERNOR|LIEUTENANT GOVERNOR|LT GOVERNOR|ATTORNEY GENERAL|SECRETARY OF STATE|"
                        r"CONTROLLER|TREASURER|INSURANCE COMMISSIONER|SUPERINTENDENT|SUPERINTEDENT|BOARD OF EQUALIZATION|"
                        r"ASSEMBLYMEMBER|SENATOR|OFFICEHOLDER|MAYOR|SUPERVISOR|CITY COUNCIL|DISTRICT ATTORNEY|SHERIFF|CONGRESS)\b")
+MC = re.compile(r"\bMC (?=[A-Z]{2})")   # "MC NERNEY" on registrations, "McNerney" on roll calls
+CMTE_TYPES = re.compile(r"COMMITTEE|SLATE|PROPONENT|INITIATIVE|PROPOSITION|PREPAID")
+NOT_CMTE = re.compile(r"TREASURER|LOBBYIST|CANDIDATE/OFFICEHOLDER|INDIVIDUAL|FIRM|EMPLOYER|CLIENT|PAYMENT TO INFLUENCE")
+PLAIN_WORDS = {"INC", "LLC", "LP", "LLP", "CORP", "CORPORATION", "COMPANY", "THE", "AND", "FOR", "CALIFORNIA",
+               "CALIFORNIANS", "AFFILIATED", "AFFILIATES", "ENTITIES", "PAC", "COMMITTEE", "POLITICAL", "ACTION",
+               "FUND", "ASSOCIATION", "AMERICAN", "NATIONAL", "STATE", "UNITED", "COUNTY", "CITY", "LOCAL", "COUNCIL",
+               "ASSEMBLY", "SENATE", "ELECT", "REELECT", "OFFICEHOLDER", "ACCOUNT", "FRIENDS", "CENTRAL",
+               "SPONSORED", "BALLOT", "MEASURE", "SUPPORTING", "OPPOSING", "CANDIDATE", "ISSUES"}
+
+
+def name_key(s):
+    return re.sub(r"[^A-Z0-9]+", " ", (s or "").upper()).strip()
+
+
+def giver_words(s):
+    return {w for w in name_key(s).split() if len(w) >= 3 and not w.isdigit() and w not in PLAIN_WORDS}
+
+
+def party_of(s):
+    s = name_key(s)
+    return "R" if re.search(r"\bREPUBLICAN|\bGOP\b", s) else ("D" if re.search(r"\bDEMOCRAT", s) else "")
+
+
 NONAMES = {"", "SEE ATTACHMENT A", "SEE ATTACHMENT B", "SEE ATTACHED", "SEE ATTACHED LIST", "VARIOUS", "NONE", "NA", "N A"}
 
 
@@ -50,6 +74,7 @@ class Officials:
             last, _, first = (name or "").partition(",")
             n = f"{clean(first)} {clean(last)}"
             n = TITLES.sub("", n)
+        n = MC.sub("MC", n)
         toks = [t for t in n.split() if t not in ("JR", "SR", "II", "III", "IV")]
         while len(toks) > 2 and len(toks[-1]) == 1:   # trailing initial
             toks = toks[:-1]
@@ -58,7 +83,7 @@ class Officials:
         return first_name(toks[0]), toks[-1]
 
     def add(self, eid, first, last, weight=1):
-        f, l = first_name(first), clean(last).split()[-1:]
+        f, l = first_name(first), MC.sub("MC", clean(last)).split()[-1:]
         if not l:
             return
         self.by_full[(f, l[0])].add(eid)
@@ -118,6 +143,47 @@ def load_calaccess(g, stage_path, log=print):
         if x in canon:
             return canon[x]
         return x if x in files or x in filers else xref.get(x)
+
+    # Committee ids on gift lines are typed by hand. Some are a treasurer's or lobbyist's id, or another
+    # committee's id one digit off ("Greg Wallis for Assembly 2026" filed under a treasurer's id; a county
+    # Republican party's $640K under a sheriff's union PAC). The name on the line decides in those cases.
+    cover = defaultdict(set)
+    for fid, nm in con.execute("SELECT DISTINCT filer_id, filer_name FROM cvr WHERE filer_name IS NOT NULL").fetchall():
+        cover[name_key(nm)].add(fid)
+    cover_keys = sorted(cover)
+
+    def by_name(last):
+        k = name_key(last)
+        if not k:
+            return None
+        if len(cover.get(k, ())) == 1:
+            return next(iter(cover[k]))
+        if len(k.split()) < 4:
+            return None
+        found = set()   # "... Republican Central Committee" = "... Republican Central Committee-State"
+        i = bisect.bisect_left(cover_keys, k)
+        while i < len(cover_keys) and cover_keys[i].startswith(k + " ") and len(found) < 2:
+            found |= cover[cover_keys[i]]
+            i += 1
+        return next(iter(found)) if len(found) == 1 else None
+
+    def is_committee(c):
+        t = (filers.get(c) or [None] * 6)[5] or ""
+        return c in files or bool(CMTE_TYPES.search(t)) or not NOT_CMTE.search(t)
+
+    def cmte_of(cmte_id, last):
+        """The committee a gift line names, or None when it names no committee."""
+        c = fid_of(cmte_id)
+        if not c:
+            return None
+        if not is_committee(c):
+            return by_name(last)
+        alt = by_name(last) if last else None
+        if alt and alt != c:
+            names = " ".join(n for n in ((filers.get(c) or [None])[0], alt_name.get(c)) if n)
+            if not (giver_words(last) & giver_words(names)) or party_of(last) not in ("", party_of(names)):
+                return alt
+        return c
 
     # ---- candidates and the committees they control ----
     cand_of = {}
@@ -207,10 +273,10 @@ def load_calaccess(g, stage_path, log=print):
     log(f"  candidates found from committee names: {made:,}")
 
     def donor(entity_cd, last, first, city, st, cmte_id):
-        c = fid_of(cmte_id)
+        c = cmte_of(cmte_id, last)
         if c:
             return committee(c)
-        if cmte_id and cmte_id in alt_name and cmte_id.isdigit():
+        if cmte_id and cmte_id in alt_name and cmte_id.isdigit() and not fid_of(cmte_id):
             return committee(cmte_id)
         return g.party(last, first, city, st, entity_cd in ORG_CODES, S)
 
@@ -266,7 +332,7 @@ def load_calaccess(g, stage_path, log=print):
     for (filing, fid, sched, ecd, last, first, city, st, amt, dt, code, descr, pcm, al, af) in rows(con, """
             SELECT filing_id, filer_id, sched, entity_cd, last, first, city, st, amount, CAST(date AS VARCHAR),
                    code, descr, payee_cmte_id, agent_last, agent_first FROM expn"""):
-        c = fid_of(pcm)
+        c = cmte_of(pcm, last)
         p = committee(c) if c else g.party(last, first, city, st, ecd in ORG_CODES or not first, S)
         kind = "gave" if code in ("CTB", "MON", "TSF", "IKD") else "paid"
         g.edge(committee(fid), p, kind, amt, dt, code, descr or None, S, filing)

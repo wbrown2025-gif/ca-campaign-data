@@ -5,7 +5,7 @@ Usage: python -m influence.build_graph [campaigns.db|campaigns.db.gz] [graph.db]
 Each loader below turns one source table into entities and edges. New sources
 (lobbying, behested payments, 990s) add a loader here and nothing else changes.
 """
-import gzip, os, shutil, sqlite3, sys, tempfile
+import gzip, os, re, shutil, sqlite3, sys, tempfile
 from collections import Counter, defaultdict
 
 from .normalize import (clean, clean_date, employer_key, org_key, person_key)
@@ -89,6 +89,13 @@ class Graph:
         for i in (4, 6, 7):
             if not self.rows[dst - 1][i] and r[i]:
                 self.rows[dst - 1][i] = r[i]
+
+    def edges_of(self, type_):
+        """(src, dst) of every edge of one type so far, merged ids applied."""
+        out = [(e[0], e[1]) for e in self.edges if e[2] == type_]
+        out += self.db.execute("SELECT src, dst FROM edges WHERE type = ?", (type_,)).fetchall()
+        r = self.remap
+        return [(r.get(a, a), r.get(b, b)) for a, b in out]
 
     def set_detail(self, eid, detail):
         if eid and detail and not self.rows[eid - 1][7]:
@@ -221,6 +228,64 @@ def open_source(path):
     return sqlite3.connect(path)
 
 
+STATE_OFFICE = re.compile(r"ASSEMBLY|SENATE|GOVERNOR|ATTORNEY GENERAL|SECRETARY OF STATE|CONTROLLER|TREASURER|"
+                          r"INSURANCE COMM|SUPERINTENDENT|EQUALIZATION|OFFICEHOLDER|LT\.? GOV|LIEUTENANT")
+LEGISLATURE = re.compile(r"ASSEMBLY|SENATE")
+
+
+def merge_people(g, log=print):
+    """One node per politician. A candidate who registered again (a new run, a new office) gets a second filer
+    id, and roll calls spell names their own way ("Stephen" for "Steve", "McNerney" for "MC NERNEY"), so votes
+    and money can land on different nodes. Merge them when the names agree and both ran for state office."""
+    off = getattr(g, "officials", None)
+    if off is None:
+        return
+    rows = g.rows
+    controls = defaultdict(list)
+    for s_, d in g.edges_of("controls"):
+        controls[s_].append(d)
+    def state_run(e, pat=STATE_OFFICE):
+        return any(rows[c - 1][1] == "committee" and pat.search((rows[c - 1][2] or "").upper()) for c in controls.get(e, ()))
+    groups = defaultdict(list)
+    for r in rows:
+        if r[1] == "candidate" and r[0] not in g.remap:
+            f, l = off.split(r[2])
+            if l:
+                groups[(f, l)].append(r[0])
+    n = 0
+    for ids in groups.values():
+        keep = [e for e in ids if state_run(e)]
+        if len(keep) > 1:
+            keep.sort(key=lambda e: (rows[e - 1][7] is None, -len(controls.get(e, ())), e))
+            for e in keep[1:]:
+                g.merge(e, keep[0])
+                n += 1
+    # Lawmakers on roll calls whose name did not match a candidate exactly: same last name (or a part of a
+    # two-word last name), same first initial, and a candidate who ran for the Legislature.
+    voters = {s_ for s_, _ in g.edges_of("voted_yes")} | {s_ for s_, _ in g.edges_of("authored")}
+    by_last = defaultdict(set)
+    for r in rows:
+        if r[1] == "candidate" and r[0] not in g.remap and state_run(r[0], LEGISLATURE):
+            for t in clean(r[2]).split()[1:]:
+                by_last[t].add(r[0])
+    m = 0
+    for e in voters:
+        if e in g.remap or rows[e - 1][1] != "official":
+            continue
+        f, l = off.split(rows[e - 1][2])
+        if not l or not f:
+            continue
+        # any word after the first name, so "Akilah Weber Pierson" finds the candidate "Akilah Weber"
+        words = [t for t in clean(rows[e - 1][2]).split()[1:] if len(t) > 2] or [l]
+        hits = {c for t in words for c in by_last.get(t, ()) if (off.split(rows[c - 1][2])[0] or " ")[0] == f[0]}
+        if len(hits) == 1:
+            g.merge(e, hits.pop())
+            m += 1
+    left = sum(1 for e in voters if e not in g.remap and rows[e - 1][1] == "official")
+    log(f"  people merged: {n} candidates with a second filer id, {m} lawmakers from roll calls; "
+        f"{left} roll-call names still without a campaign")
+
+
 def main(argv=None):
     import argparse
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -283,6 +348,8 @@ def main(argv=None):
         meta["local"] = "yes"
     if a.as_of:
         meta["calaccess_export"] = a.as_of
+    if a.stage:
+        merge_people(g)
     print("writing graph ...")
     g.finish(meta)
     for k, n in g.db.execute("SELECT kind, COUNT(*) FROM entities GROUP BY kind"):

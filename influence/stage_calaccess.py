@@ -20,6 +20,9 @@ Rules applied here so the graph never double counts:
 - Committees registered before the current system have two ids: the one on their own reports and an
   internal one. Donors write either, so every committee id is mapped to the one that files reports
   (see link_committee_ids); otherwise one committee splits in two and its gifts are counted twice.
+- The same gift often appears on several reports: a 24-hour report listed again on a later 24-hour
+  report, the giver's 24-hour report dated a week from the recipient's, a lobbying report copy, or a
+  Form 496 line naming the company's contact in a different order. drop_repeats keeps one copy.
 """
 import argparse, os, sys, time
 
@@ -231,6 +234,7 @@ def stage(raw, out, since="2019-01-01", lobby_since="2015-01-01", log=print):
                {num('x.AMOUNT')} AS amount
         FROM {R('LOTH_CD')} x JOIN lcvr c ON c.filing_id = x.FILING_ID AND c.amend_id = try_cast(x.AMEND_ID AS INT)""")
     link_committee_ids(con, log)
+    drop_repeats(con, log)
     con.execute("CREATE TABLE stage_meta AS SELECT ? AS since, ? AS lobby_since, now() AS staged_at", [since, lobby_since])
     con.close()
 
@@ -274,6 +278,108 @@ def link_committee_ids(con, log=print):
     after = con.execute("SELECT (SELECT COUNT(*) FROM late), (SELECT COUNT(*) FROM expn), (SELECT COUNT(*) FROM lccm)").fetchone()
     log(f"  giver-side duplicates dropped: late {before[0] - after[0]:,}, payments {before[1] - after[1]:,}, "
         f"lobbyist gifts {before[2] - after[2]:,}")
+
+
+# Words that say nothing about who a giver is; the rest of a name has to share a word to count as the same giver.
+GENERIC = ["INC", "LLC", "LP", "LLP", "CORP", "CORPORATION", "COMPANY", "THE", "AND", "FOR", "CALIFORNIA",
+           "CALIFORNIANS", "AFFILIATED", "AFFILIATES", "ENTITIES", "ENTITY", "PAC", "COMMITTEE", "POLITICAL",
+           "ACTION", "FUND", "ASSOCIATION", "AMERICA", "AMERICAN", "NATIONAL", "INTERNATIONAL", "GROUP",
+           "HOLDINGS", "SERVICES", "STATE", "UNITED", "SOUTHERN", "NORTHERN", "PACIFIC", "INCLUDING", "ITS",
+           "SUBSIDIARIES", "COUNTY", "CITY", "LOCAL", "COUNCIL", "OPCO", "USA", "NONPROFIT", "SPONSORED"]
+
+
+def name_macros(con):
+    """SQL helpers for telling whether two filings name the same giver."""
+    generic = "[" + ", ".join(f"'{w}'" for w in GENERIC) + "]"
+    con.execute(f"""CREATE OR REPLACE TEMP MACRO ntoks(s) AS list_filter(
+        string_split(trim(regexp_replace(upper(coalesce(s, '')), '[^A-Z0-9]+', ' ', 'g')), ' '),
+        lambda t: length(t) >= 3 AND NOT list_contains({generic}, t))""")
+    con.execute("""CREATE OR REPLACE TEMP MACRO same_giver(a, b) AS len(list_intersect(ntoks(a), ntoks(b))) > 0""")
+    # Name without a parenthetical contact ("Google LLC (Rob Biederman)"), its first two words, and its numbers.
+    con.execute(r"""CREATE OR REPLACE TEMP MACRO bare(s) AS regexp_replace(upper(coalesce(s, '')), '\([^)]*\)?', ' ', 'g')""")
+    con.execute(r"""CREATE OR REPLACE TEMP MACRO k2(s) AS regexp_replace(regexp_extract(
+        regexp_replace(bare(s), '[^A-Z0-9 ]', ' ', 'g'), '^\s*(\S+\s+\S+|\S+)', 1), '\s+', ' ', 'g')""")
+    con.execute(r"""CREATE OR REPLACE TEMP MACRO nums(s) AS coalesce(regexp_extract(bare(s), '[0-9]+'), '')""")
+    con.execute("""CREATE OR REPLACE TEMP MACRO nk(s) AS regexp_replace(upper(coalesce(s, '')), '[^A-Z0-9]', '', 'g')""")
+
+
+def drop_repeats(con, log=print):
+    """Keep one copy of a gift that several reports list. Safe to run again on a staged file."""
+    name_macros(con)
+    con.execute("""CREATE OR REPLACE TEMP TABLE fname AS
+                   SELECT filer_id, arg_max(filer_name, rpt_date) nm FROM cvr WHERE filer_name IS NOT NULL GROUP BY filer_id""")
+    con.execute("""CREATE OR REPLACE TEMP TABLE lname AS
+                   SELECT filer_id, arg_max(trim(concat_ws(' ', first, last)), thru_date) nm FROM lcvr GROUP BY filer_id""")
+    count = lambda: con.execute("SELECT (SELECT COUNT(*) FROM late), (SELECT COUNT(*) FROM rcpt), (SELECT COUNT(*) FROM lccm)").fetchone()
+    n0 = count()
+    for t in ("late", "rcpt", "expn", "lccm"):   # typed years such as 0202 or 2092
+        con.execute(f"UPDATE {t} SET date = NULL WHERE date < DATE '1995-01-01' OR date > current_date + 31")
+    # A 24-hour report listed again on the same committee's later 24-hour report: keep the first filing.
+    con.execute("""DELETE FROM late l WHERE l.sched = 'F497P1' AND EXISTS (
+        SELECT 1 FROM late o WHERE o.sched = 'F497P1' AND o.filer_id = l.filer_id AND o.amount = l.amount
+          AND o.date = l.date AND nk(o.last) = nk(l.last) AND nk(o.first) = nk(l.first)
+          AND try_cast(o.filing_id AS BIGINT) < try_cast(l.filing_id AS BIGINT))""")
+    con.execute("""DELETE FROM late l WHERE l.sched = 'F497P2' AND EXISTS (
+        SELECT 1 FROM late o WHERE o.sched = 'F497P2' AND o.filer_id = l.filer_id AND o.amount = l.amount
+          AND o.date = l.date AND (o.other_cmte_id = l.other_cmte_id OR nk(o.last) = nk(l.last))
+          AND try_cast(o.filing_id AS BIGINT) < try_cast(l.filing_id AS BIGINT))""")
+    n1 = count()
+    # The recipient's 24-hour report and its 460 name the giver differently ("Advocacy Action Fund, Inc." and
+    # "Advocacy Action Fund, Inc. (nonprofit 501(c)(4))"); compare names without the parenthetical.
+    con.execute("""DELETE FROM late l WHERE l.sched = 'F497P1' AND EXISTS (
+        SELECT 1 FROM rcpt r WHERE r.filer_id = l.filer_id AND r.amount = l.amount
+          AND abs(datediff('day', r.date, l.date)) <= 3 AND k2(r.last) = k2(l.last) AND nums(r.last) = nums(l.last))""")
+    con.execute("""DELETE FROM rcpt d WHERE d.sched = 'F496P3' AND EXISTS (
+        SELECT 1 FROM rcpt r WHERE r.sched IN ('A', 'C') AND r.filer_id = d.filer_id AND r.amount = d.amount
+          AND abs(datediff('day', r.date, d.date)) <= 3 AND k2(r.last) = k2(d.last) AND nums(r.last) = nums(d.last))""")
+    # A 24-hour report of one gift that the 460 splits into parts (Anthropic's $850,000 to the Democratic Party
+    # is $801,000 + $49,000 on the party's 460): drop the 24-hour copy when the parts add up to it.
+    con.execute("""CREATE OR REPLACE TEMP TABLE split_p1 AS
+        SELECT l.filing_id, l.filer_id, l.last, l.first, l.amount, l.date FROM late l
+        JOIN rcpt r ON r.filer_id = l.filer_id AND abs(datediff('day', r.date, l.date)) <= 3
+         AND k2(r.last) = k2(l.last) AND nums(r.last) = nums(l.last)
+        WHERE l.sched = 'F497P1'
+        GROUP BY ALL HAVING count(*) >= 2 AND abs(sum(r.amount) - l.amount) < 0.01""")
+    con.execute("""DELETE FROM late l USING split_p1 x WHERE l.sched = 'F497P1' AND l.filing_id = x.filing_id
+                   AND l.filer_id = x.filer_id AND l.amount = x.amount AND l.last IS NOT DISTINCT FROM x.last
+                   AND l.first IS NOT DISTINCT FROM x.first AND l.date IS NOT DISTINCT FROM x.date""")
+    n2 = count()
+    # The giver's 24-hour report is often dated days apart from the recipient's record of the same gift.
+    con.execute("""DELETE FROM late l WHERE l.sched = 'F497P2' AND l.other_cmte_id IS NOT NULL AND (
+        EXISTS (SELECT 1 FROM rcpt r JOIN fname f ON f.filer_id = l.filer_id
+                WHERE r.filer_id = l.other_cmte_id AND r.amount = l.amount AND abs(datediff('day', r.date, l.date)) <= 10
+                  AND (r.donor_cmte_id = l.filer_id OR same_giver(r.last, f.nm)))
+        OR EXISTS (SELECT 1 FROM late p JOIN fname f ON f.filer_id = l.filer_id
+                WHERE p.sched = 'F497P1' AND p.filer_id = l.other_cmte_id AND p.amount = l.amount
+                  AND abs(datediff('day', p.date, l.date)) <= 10
+                  AND (p.other_cmte_id = l.filer_id OR same_giver(p.last, f.nm))))""")
+    con.execute("""CREATE OR REPLACE TEMP TABLE split_p2 AS
+        SELECT l.filing_id, l.filer_id, l.other_cmte_id, l.amount, l.date FROM late l
+        JOIN fname f ON f.filer_id = l.filer_id
+        JOIN rcpt r ON r.filer_id = l.other_cmte_id AND abs(datediff('day', r.date, l.date)) <= 10
+         AND (r.donor_cmte_id = l.filer_id OR same_giver(r.last, f.nm))
+        WHERE l.sched = 'F497P2'
+        GROUP BY ALL HAVING count(*) >= 2 AND abs(sum(r.amount) - l.amount) < 0.01""")
+    con.execute("""DELETE FROM late l USING split_p2 x WHERE l.sched = 'F497P2' AND l.filing_id = x.filing_id
+                   AND l.filer_id = x.filer_id AND l.other_cmte_id = x.other_cmte_id AND l.amount = x.amount
+                   AND l.date IS NOT DISTINCT FROM x.date""")
+    n3 = count()
+    # Lobbying reports list the employer's campaign gifts too; drop the copy when a campaign report has the gift.
+    con.execute("""DELETE FROM lccm l WHERE l.recip_id IS NOT NULL AND (
+        EXISTS (SELECT 1 FROM rcpt r LEFT JOIN lname n ON n.filer_id = l.filer_id
+                WHERE r.filer_id = l.recip_id AND r.amount = l.amount AND (abs(datediff('day', r.date, l.date)) <= 5
+                  OR (abs(datediff('day', r.date, l.date)) <= 10 AND same_giver(r.last, coalesce(nullif(l.contributor, ''), n.nm)))))
+        OR EXISTS (SELECT 1 FROM late p LEFT JOIN lname n ON n.filer_id = l.filer_id
+                WHERE p.sched = 'F497P1' AND p.filer_id = l.recip_id AND p.amount = l.amount
+                  AND (abs(datediff('day', p.date, l.date)) <= 5
+                  OR (abs(datediff('day', p.date, l.date)) <= 10 AND same_giver(p.last, coalesce(nullif(l.contributor, ''), n.nm)))))
+        OR EXISTS (SELECT 1 FROM late q JOIN fname f ON f.filer_id = q.filer_id LEFT JOIN lname n ON n.filer_id = l.filer_id
+                WHERE q.sched = 'F497P2' AND q.other_cmte_id = l.recip_id AND q.amount = l.amount
+                  AND abs(datediff('day', q.date, l.date)) <= 10
+                  AND same_giver(f.nm, coalesce(nullif(l.contributor, ''), n.nm))))""")
+    n4 = count()
+    log(f"  repeats dropped: 24-hour re-listings {n0[0] - n1[0]:,}; renamed or split givers late {n1[0] - n2[0]:,}, "
+        f"form 496 {n1[1] - n2[1]:,}; giver-side 24-hour reports {n2[0] - n3[0]:,}; lobbying copies {n3[2] - n4[2]:,}")
 
 
 def main(argv=None):

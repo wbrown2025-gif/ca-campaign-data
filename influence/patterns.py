@@ -271,8 +271,10 @@ def main(argv=None):
     d.execute("""create table dvia as select l.dst c, l.src via, l.total * s.sh amt from links l
                  join dshare s on s.c = l.src join ents e on e.id = l.src
                  where l.type = 'gave' and l.total > 0 and e.kind = 'committee' and s.sh > 0 and l.src != l.dst""")
+    # Money passed through other committees is an estimate (amount times the giver's own hidden share), so the
+    # two parts together can exceed what the committee raised; cap the estimate at what is left.
     d.execute("""create table dm as
-                 select s.c, s.tot, s.direct, coalesce(v.amt, 0) via from dshare s
+                 select s.c, s.tot, s.direct, least(coalesce(v.amt, 0), greatest(s.tot - s.direct, 0)) via from dshare s
                  left join (select c, sum(amt) amt from dvia group by 1) v using (c)
                  join ents e on e.id = s.c where e.kind = 'committee' and s.direct + coalesce(v.amt, 0) >= 1000""")
     direct_rows = defaultdict(list)

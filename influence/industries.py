@@ -265,10 +265,14 @@ def main(argv=None):
     # and use the filer id only when the filer is the company itself.
     s = duckdb.connect(stage, read_only=True)
     kinds = {eid: kind for eid, kind, *_ in ents}
-    for filer, last, ind, bus in s.execute("""
-            select filer_id, upper(trim(last)), any_value(ind_descr), any_value(bus_descr)
+    for filer, last, ind, bus, main in s.execute("""
+            select filer_id, upper(trim(last)), any_value(ind_descr), any_value(bus_descr), any_value(descrip)
             from lreg where form in ('F602', 'F603') and coalesce(ind_descr, bus_descr) is not null
             group by 1, 2""").fetchall():
+        # A one-word business line that the registration's own description does not back up is a form slip
+        # (Scout Motors, an electric vehicle maker, filed "CRYPTO").
+        if main:
+            ind, bus = [t if not t or len(t.split()) > 1 or t.strip().upper() in main.upper() else None for t in (ind, bus)]
         eid = by_norm.get(org_key(last or ""))
         if eid is None:
             own = [e for e in by_ext.get(str(filer), []) if kinds.get(e) != "firm"]

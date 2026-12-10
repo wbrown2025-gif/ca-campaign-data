@@ -49,6 +49,14 @@ ADVOCACY = re.compile(r"\b(CENTER|CENTRE) FOR\b|\bINSTITUTE\b|\bFOUNDATION\b|\bJ
                       r"\bSTUDENT|\bSAFETY\b|\bPROJECT LIBERTY\b|\bOMIDYAR\b|\bSIERRA CLUB\b|\bPUBLIC INTEREST\b|"
                       r"\bPARENTS\b|\bKIDS\b|\bCHILDREN|\bACLU\b|\bCIVIL LIBERTIES\b|\bPRIVACY\b|\bLEAGUE OF\b")
 JUNK = re.compile(r"^(EXISTING LAW|THIS BILL|THE BILL|UNDER EXISTING|EXISTING STATE)", re.I)
+SENTENCE = re.compile(r"^(IF|WHEN|WHERE|WHETHER|ALTHOUGH|BECAUSE|HOWEVER|THIS|THESE|THAT|IT|IN ADDITION|ACCORDING)\b|"
+                      r"\b(WOULD|SHALL|REQUIRES?|PROHIBITS?|AUTHORIZES?|PROVIDES?|ESTABLISHES|SEIZED|DEFINED)\b", re.I)
+
+
+def is_junk(name):
+    """Sentences from bill analyses that were read as organization names."""
+    name = name or ""
+    return bool(JUNK.search(name)) or (len(name.split()) >= 7 and bool(SENTENCE.search(name)))
 
 TOPICS = [
     {"id": "datacenters", "title": "Data centers",
@@ -220,7 +228,7 @@ def main(argv=None):
     names = dict(d.execute("select id, name from ents").fetchall())
     advocacy = {i for i, nm, det in d.execute("select id, name, detail from ents where kind in ('org', 'committee')").fetchall()
                 if ADVOCACY.search((nm or "").upper()) or det.startswith(("501(c)(3)", "501(c)(4)"))}
-    junk = {i for i, nm in names.items() if JUNK.search(nm or "")}
+    junk = {i for i, nm in names.items() if is_junk(nm)}
     detail = dict(d.execute("select id, detail from ents where kind in ('candidate', 'official')").fetchall())
     tag_of = defaultdict(set)
     for i, tg in d.execute("select id, tag from tags").fetchall():

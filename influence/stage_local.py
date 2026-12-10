@@ -21,6 +21,28 @@ import sys
 import duckdb
 
 
+def drop_repeats(con):
+    """Keep one copy of a gift several city reports list. Safe to run again on a staged file.
+    - A line repeated on a later filing (an amendment or an overlapping period): keep the later filing.
+    - Late contributions (Form 497) and Form 496 receipts are reported again on the next Form 460: drop the
+      497 or 496 copy when the same committee lists the same giver (name without a parenthetical contact,
+      "OPENAI OPCO, LLC(TRACI LEE)" = "OPENAI OPCO, LLC(ANN O'LEARY)"), amount and date within 3 days."""
+    from .stage_calaccess import name_macros
+    name_macros(con)
+    before = con.execute("SELECT COUNT(*) FROM money").fetchone()[0]
+    con.execute("""DELETE FROM money m WHERE m.filing IS NOT NULL AND EXISTS (
+                     SELECT 1 FROM money x WHERE x.src = m.src AND x.cmte = m.cmte AND x.cat = m.cat AND x.flow = m.flow
+                       AND x.amount = m.amount AND x.date = m.date AND nk(x.last) = nk(m.last) AND nk(x.first) = nk(m.first)
+                       AND try_cast(x.filing AS BIGINT) > try_cast(m.filing AS BIGINT))""")
+    mid = con.execute("SELECT COUNT(*) FROM money").fetchone()[0]
+    con.execute("""DELETE FROM money m WHERE m.cat IN ('late contribution', 'to IE committee') AND EXISTS (
+                     SELECT 1 FROM money x WHERE x.src = m.src AND x.cmte = m.cmte AND x.cat = 'monetary'
+                       AND x.amount = m.amount AND abs(datediff('day', x.date, m.date)) <= 3
+                       AND k2(x.last) = k2(m.last) AND nums(x.last) = nums(m.last) AND nk(x.first) = nk(m.first))""")
+    after = con.execute("SELECT COUNT(*) FROM money").fetchone()[0]
+    print(f"city repeats dropped: {before - mid:,} re-listed, {mid - after:,} late or 496 copies")
+
+
 def main(argv=None):
     a = argv or sys.argv[1:]
     src, out = a[0], a[1]
@@ -113,11 +135,7 @@ def main(argv=None):
                    AND cmt_id IS NOT NULL""")
     con.execute(f"""CREATE TABLE money AS SELECT * FROM ({' UNION ALL '.join(money)})
                     WHERE amount IS NOT NULL AND amount != 0 AND (date IS NULL OR date >= DATE '{since}-01-01')""")
-    # Late contributions (Form 497) are reported again on the next Form 460: drop the 497 copy when
-    # the same committee lists the same donor, amount and date on Schedule A.
-    con.execute("""DELETE FROM money m WHERE m.cat = 'late contribution' AND EXISTS (
-                     SELECT 1 FROM money x WHERE x.src = m.src AND x.cmte = m.cmte AND x.cat = 'monetary'
-                       AND x.amount = m.amount AND x.date = m.date AND upper(x.last) = upper(m.last))""")
+    drop_repeats(con)
     con.execute("""DELETE FROM money WHERE cmte IN (SELECT id FROM committees WHERE state_filer)""")
     print("money rows", con.execute("SELECT src, flow, count(*), sum(amount)::BIGINT FROM money GROUP BY ALL ORDER BY ALL").fetchall())
 
