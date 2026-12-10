@@ -72,3 +72,21 @@ lobbying firms and clients, bills and who else lobbies them, behests, gifts, out
 lobbying interests that also fund a bill's author), a network map, and a chain tracer between
 two names. The artifact host only serves text types, so the published copy stores each .gz file
 base64-encoded as .b64.txt (`base64 -w0 f.json.gz > f.b64.txt`); the page decodes either form.
+
+### More sources (Dec 10)
+
+```
+python -m influence.nonprofits_bulk graph.db IRS_DIR nonprofits_full.json   # IRS master file eo1-4.csv + index_2023..2026.csv
+python -m influence.stage_analyses positions.duckdb pubinfo_2019.zip pubinfo_2021.zip pubinfo_2023.zip pubinfo_2025.zip
+python -m influence.build_graph campaigns.db graph.db --stage stage.duckdb --behested BehestedPayments.xls \
+    --bills bills.duckdb --nonprofits nonprofits_full.json --positions positions.duckdb --as-of YYYY-MM-DD
+python -m influence.export_full graph.db bills.duckdb OUT nonprofits_full.json
+```
+
+- Nonprofits: every org in the graph found in the IRS Exempt Organizations master file (name match, city
+  tie-break), with its latest e-filed 990/990-EZ/990-PF read from the GivingTuesday mirror or, for returns it
+  lacks, straight from the IRS monthly zips by HTTP range request (Deflate64 needs `pip install inflate64`).
+- Bill positions: support/opposition lists parsed from every committee and floor analysis in the leginfo
+  pubinfo archives (Word files), latest analysis wins, sponsor flag kept. Edge types `supported` / `opposed`.
+- Export adds per-link notes (gift descriptions, behest purposes, expense category), spending totals by
+  expense code (`so`/`si`), and a nonprofit profile (`np`) per entity.

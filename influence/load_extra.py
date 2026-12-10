@@ -88,8 +88,8 @@ def load_nonprofits(g, path, log=print):
         while e in g.remap:
             e = g.remap[e]
         r = g.rows[e - 1]
-        sub = {3: "501(c)(3) charity", 4: "501(c)(4) social welfare", 5: "501(c)(5) labor", 6: "501(c)(6) trade group"}.get(rec.get("subsection"), "nonprofit")
-        rev = f", revenue ${rec['revenue']:,.0f} ({rec['year']})" if rec.get("revenue") else ""
+        sub = rec.get("kind") or {3: "501(c)(3) charity", 4: "501(c)(4) social welfare", 5: "501(c)(5) labor", 6: "501(c)(6) trade group"}.get(rec.get("subsection"), "nonprofit")
+        rev = f", revenue ${rec['revenue']:,.0f} ({rec.get('year') or ''})" if rec.get("revenue") else ""
         r[7] = f"{sub}, EIN {rec['ein']}{rev}"
         r[6] = r[6] or rec["ein"]
         city = (rec.get("city") or "").upper()
@@ -108,7 +108,37 @@ def load_nonprofits(g, path, log=print):
         for gr in rec.get("grants", []):
             dst = g.org(gr["name"], (gr.get("city") or "").upper() or None, None, N)
             g.edge(e, dst, "grant", gr["amount"], yr, "990 Schedule I grant", gr.get("purpose"), N, rec.get("object_id"))
+        for c in rec.get("contractors", []):
+            nm = (c.get("name") or "").strip()
+            if nm and c.get("amount"):
+                dst = g.org(nm, (c.get("city") or "").upper() or None, None, N)
+                g.edge(e, dst, "paid", c["amount"], yr, "990 contractor", (c.get("services") or "")[:200] or None, N, rec.get("object_id"))
         for rel in rec.get("related", []):
             dst = g.org(rel["name"], None, None, N)
             g.edge(e, dst, "related", None, yr, "990 Schedule R related organization", rel.get("relation"), N, rec.get("object_id"))
     log(f"  nonprofits enriched: {len(data):,}; officers linked: {n:,}")
+
+
+def load_positions(g, path, log=print):
+    """Support and opposition registered in the Legislature's bill analyses: org -> bill edges."""
+    import duckdb
+    from .load_calaccess import bill_entity
+    con = duckdb.connect(path, read_only=True)
+    L = "leginfo:analyses"
+    n = 0
+    # latest analysis wins for each group and bill; a sponsor flag anywhere sticks
+    for session, kind, num, org, pos, sponsor, dt, cmte in con.execute("""
+            SELECT session, kind, num, org, arg_max(position, coalesce(analysis_date, DATE '1900-01-01')), bool_or(sponsor),
+                   CAST(max(analysis_date) AS VARCHAR), arg_max(committee, coalesce(analysis_date, DATE '1900-01-01'))
+            FROM positions GROUP BY 1,2,3,4""").fetchall():
+        t = "supported" if (pos or "").startswith("support") else "opposed" if (pos or "").startswith("oppose") else None
+        if not t:
+            continue
+        b = bill_entity(g, session, kind, num)
+        o = g.org(org, None, None, L)
+        note = "; ".join(x for x in ("sponsor" if sponsor else None,
+                                      {"support_if_amended": "support if amended", "oppose_unless_amended": "oppose unless amended"}.get(pos),
+                                      cmte) if x)
+        g.edge(o, b, t, None, dt, "bill analysis", note or None, L)
+        n += 1
+    log(f"  bill positions: {n:,}")

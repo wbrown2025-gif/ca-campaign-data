@@ -23,7 +23,9 @@ KIND = {"person": "p", "org": "o", "committee": "c", "candidate": "k", "firm": "
         "official": "l", "bill": "b", "measure": "m"}
 TYPES = ["gave", "paid", "hired", "employs", "lobbied", "behested", "requested",
          "behest_payer", "gift", "ie_support", "ie_oppose", "controls", "authored",
-         "voted_yes", "voted_no", "grant", "related"]
+         "voted_yes", "voted_no", "grant", "related", "supported", "opposed"]
+NOTE_TYPES = ("paid", "hired", "employs", "behested", "requested", "behest_payer", "gift", "grant",
+              "supported", "opposed", "related", "ie_support", "ie_oppose")
 BILL_NAME = re.compile(r"^([A-Z0-9]+?)\s+(\d+)\s+\((\d{4})-")
 
 
@@ -54,11 +56,20 @@ def main(argv=None):
     d.unregister("links_df"); del links
 
     log("reading filing ids")
-    fid = pd.read_sql("select src, dst, type, max(filing_id) f from edges "
-                      "where filing_id is not null and filing_id != '' group by 1,2,3", g)
-    d.register("fid_df", fid)
-    d.execute("create table fid as select * from fid_df")
-    d.unregister("fid_df"); del fid
+    types_sql = ",".join(f"'{t}'" for t in NOTE_TYPES)
+    d.execute("create table ed (src BIGINT, dst BIGINT, type VARCHAR, amount DOUBLE, note VARCHAR, category VARCHAR, filing_id VARCHAR)")
+    for chunk in pd.read_sql(f"""select src, dst, type, amount, note, category, filing_id from edges
+                                 where type in ({types_sql}) or (filing_id is not null and filing_id != '')""",
+                             g, chunksize=1_000_000):
+        d.register("ch", chunk)
+        d.execute("insert into ed select * from ch")
+        d.unregister("ch")
+    d.execute("""create table fid as select src, dst, type,
+                   max(case when filing_id != '' then filing_id end) f,
+                   arg_max(note, coalesce(amount, 0)) filter (where note is not null) note,
+                   arg_max(category, coalesce(amount, 0)) filter (where category is not null) cat
+                 from ed group by 1,2,3""")
+    d.execute("drop table ed")
 
     log("reading entities")
     ents = pd.read_sql("select id, kind, name, city, ext_id, detail from entities", g)
@@ -110,15 +121,36 @@ def main(argv=None):
             info.append(extra)
     del rows
 
+    npro = {}
+    if len(argv or sys.argv[1:]) > 3:
+        np_path = (argv or sys.argv[1:])[3]
+        ids = {}
+        for eid, norm in g.execute("select id, norm from entities where kind='org'"):
+            ids[norm] = eid
+        r_of = dict(d.execute("select id, r from rank").fetchall())
+        keep = ("ein", "name", "kind", "city", "state", "ntee", "ruling", "form", "year", "revenue", "expenses", "assets",
+                "contributions", "program_revenue", "grants_paid", "salaries", "employees", "mission", "website",
+                "bmf_revenue", "bmf_assets", "private_foundation", "grants_count", "lobbying_irs", "political_irs")
+        for rec in json.load(open(np_path)):
+            eid = ids.get(rec.get("norm"))
+            if eid in r_of:
+                p = {k: rec[k] for k in keep if rec.get(k) not in (None, "", [], False)}
+                p["officers"] = [[o["name"], o.get("title"), round(o.get("comp") or 0)] for o in rec.get("officers", [])[:15]]
+                p["contractors"] = [[c["name"], c.get("services"), round(c.get("amount") or 0)] for c in rec.get("contractors", [])[:8]]
+                if rec.get("mission"):
+                    p["mission"] = rec["mission"][:600]
+                npro[r_of[eid]] = p
+        log("nonprofit profiles:", len(npro))
+
     log("grouping links")
     tcode = {t: i for i, t in enumerate(TYPES)}
     d.execute("""
       create table dir as
-      select ra.r me, rb.r other, l.type, 0 dir, l.total, l.n, l.first_date, l.last_date, f.f
+      select ra.r me, rb.r other, l.type, 0 dir, l.total, l.n, l.first_date, l.last_date, f.f, f.note, f.cat
         from links l join rank ra on ra.id = l.src join rank rb on rb.id = l.dst
         left join fid f on f.src = l.src and f.dst = l.dst and f.type = l.type
       union all
-      select rb.r me, ra.r other, l.type, 1 dir, l.total, l.n, l.first_date, l.last_date, f.f
+      select rb.r me, ra.r other, l.type, 1 dir, l.total, l.n, l.first_date, l.last_date, f.f, f.note, f.cat
         from links l join rank ra on ra.id = l.src join rank rb on rb.id = l.dst
         left join fid f on f.src = l.src and f.dst = l.dst and f.type = l.type""")
     d.execute("drop table links"); d.execute("drop table fid")
@@ -130,13 +162,19 @@ def main(argv=None):
         select *, row_number() over (partition by me, type, dir
                order by coalesce(total,0) desc, last_date desc nulls last, other) k
         from dir) where k <= {CAP}""")
+    d.execute("create table top_all as select me, type, dir, total, cat from dir where type = 'paid'")
     d.execute("drop table dir")
 
     log("writing shards")
     groups = {}
     for me, t, di, cnt, tot in d.execute("select * from grp order by me").fetchall():
         groups.setdefault(me, []).append([tcode.get(t, 0), di, cnt, round(tot or 0)])
-    cur = d.execute("""select me, type, dir, other, total, n, first_date, last_date, f
+    # spending broken out by expense category, both what an entity paid and what it was paid
+    spend = {}
+    for me, di, cat, tot, cnt in d.execute("""select me, dir, cat, sum(coalesce(total,0)), count(*) from top_all
+                                              where type = 'paid' group by 1,2,3""").fetchall():
+        spend.setdefault(me, {}).setdefault("so" if di == 0 else "si", []).append([cat or "", round(tot), cnt])
+    cur = d.execute("""select me, type, dir, other, total, n, first_date, last_date, f, note, cat
                        from top order by me, type, dir, k""")
     starts, shard, size, idx = [], [], 0, 0
     pending = {}
@@ -160,6 +198,10 @@ def main(argv=None):
         for code, di, cnt, tot in groups.get(me, []):
             gs.append([code, di, cnt, tot, rowsets.get((code, di), [])])
         rec["g"] = gs
+        if me in spend:
+            rec.update(spend[me])
+        if me in npro:
+            rec["np"] = npro[me]
         s = json.dumps(rec, separators=(",", ":"))
         shard.append(rec)
         size += len(s)
@@ -170,16 +212,23 @@ def main(argv=None):
     curme, rowsets = None, {}
     while True:
         batch = cur.fetchmany(200_000)
-        for me, t, di, other, total, nn, fd, ld, f in batch:
+        for me, t, di, other, total, nn, fd, ld, f, note, cat in batch:
             if me != curme:
                 if curme is not None:
                     while nxt < curme:
                         emit(nxt, {}); nxt += 1
                     emit(curme, rowsets); nxt = curme + 1
                 curme, rowsets = me, {}
-            row = [other, round(total) if total is not None else None, nn or 1, ymd(fd), ymd(ld)]
-            if f:
-                row.append(f)
+            row = [other, round(total) if total is not None else None, nn or 1, ymd(fd), ymd(ld), f or None]
+            if t in NOTE_TYPES:
+                txt = (note or "").strip()
+                if t == "paid" and cat and not txt:
+                    txt = cat
+                row.append(txt[:90] or None)
+                if t == "paid":
+                    row.append(cat or None)
+            while row and row[-1] is None:
+                row.pop()
             rowsets.setdefault((tcode.get(t, 0), di), []).append(row)
         if not batch:
             break

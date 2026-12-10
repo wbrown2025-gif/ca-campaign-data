@@ -86,6 +86,24 @@ td.n,th.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 section{border-bottom:1px solid var(--rule)}
 footer{font-size:14px;color:var(--mute)}
 #boot{font-size:15px;color:var(--mute);margin-top:8px;min-height:1.5em}
+
+.glance{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16em),1fr));gap:14px;margin-top:16px}
+.gl{border:1px solid var(--rule);border-radius:8px;background:var(--panel);padding:12px 14px}
+.gl h4{margin:0 0 6px;font-size:14px;text-transform:uppercase;letter-spacing:.04em;color:var(--mute)}
+.gl a.it{display:block;text-decoration:none;padding:6px 0;border-top:1px solid var(--rule)}
+.gl a.it:first-of-type{border-top:0}
+.gl .v{font-weight:800;font-size:20px;line-height:1.15}
+.gl .l{font-weight:600;font-size:15px}
+.gl .x{font-size:13px;color:var(--mute);line-height:1.35}
+.bars{margin-top:8px}.bar{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;font-size:14px;padding:4px 0}
+.bar i{grid-column:1/-1;height:6px;border-radius:3px;background:var(--money);display:block}
+.box{margin-top:20px;border-top:1px solid var(--rule);padding-top:14px}
+.box h3 small{font-weight:400;color:var(--mute);font-size:14px}
+.explain{font-size:14px;color:var(--mute);margin:-2px 0 8px;max-width:80ch}
+.help{position:absolute;left:12px;right:12px;bottom:10px;font-size:13px;color:var(--mute);background:color-mix(in srgb,var(--bg) 88%,transparent);padding:6px 8px;border-radius:4px}
+.kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(9em,1fr));gap:8px 16px;margin:8px 0}
+.kv b{display:block;font-size:18px}.kv span{font-size:13px;color:var(--mute)}
+.card{max-height:calc(100% - 70px);overflow:auto}
 @media(max-width:960px){.sheet{grid-template-columns:minmax(0,1fr)}.brief{border-right:0;border-bottom:1px solid var(--rule)}.stage{position:relative;height:520px}}
 @media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.toc{position:static}.legend{display:none}}
 </style>
@@ -112,14 +130,16 @@ footer{font-size:14px;color:var(--mute)}
 <div class="brief">
 <div class="crumbs" id="crumbs"></div>
 <div class="who" id="who"></div>
-<div class="figs" id="pfigs"></div>
+<div class="glance" id="pfigs"></div>
+<div id="npbox"></div>
+<div id="spend"></div>
 <div class="leads" id="leads"></div>
 </div>
 <div class="stage" id="stage"><canvas id="cv" aria-label="Network map of this name and its closest ties"></canvas>
 <div class="legend" id="legend"></div>
-<div class="tools"><button type="button" id="grow" title="Add the ties of the names already on the map">Add next ring</button><button type="button" id="zin" aria-label="Zoom in">+</button><button type="button" id="zout" aria-label="Zoom out">−</button><button type="button" id="zfit" aria-label="Fit to view">⤢</button></div>
+<div class="tools"><button type="button" id="grow" title="Adds the two biggest ties of every name already on the map">Show more connections</button><button type="button" id="zin" aria-label="Zoom in">+</button><button type="button" id="zout" aria-label="Zoom out">−</button><button type="button" id="zfit" aria-label="Fit to view">⤢</button></div>
 <div class="card" id="card" hidden></div>
-<div class="hint">Click a dot to see it, then open its own briefing. Drag to pan, scroll to zoom.</div></div>
+<div class="help" id="help">Each dot is a name tied to this one; bigger dots moved more money. Lines show money (brown), lobbying and gifts (pink) and bills (purple). <b>Click any dot</b> to read about it here. Drag to move, scroll or pinch to zoom.</div></div>
 </div>
 <nav class="toc" id="toc"></nav>
 <section class="band" id="ties"><div class="wrap" id="tables"></div></section>
@@ -141,7 +161,9 @@ footer{font-size:14px;color:var(--mute)}
 <ul class="note">
 <li>Campaign money: the Secretary of State's full CAL-ACCESS export, filings from 2019 on, latest amendment only. Each gift is counted once, from the report of the committee that received it. Late 24-hour reports are added when no regular report already has the gift. Each committee's itemized lines were checked against the totals on its own summary page.</li>
 <li>Lobbying: firm, lobbyist and client registrations, quarterly fee reports, bills named in activity reports, gifts and activity expenses, from 2015 on. Bills come from what filers typed, so a report that names a bill loosely may be missed.</li>
-<li>Behested payments: FPPC Form 803. Bills, authors and floor votes: the Legislature's leginfo data, 2019-20 through 2025-26. Nonprofits: IRS 990 e-file data for groups that appear in the filings.</li>
+<li>Behested payments: FPPC Form 803. Bills, authors and floor votes: the Legislature's leginfo data, 2019-20 through 2025-26.</li>
+<li>Which side groups took: the support and opposition lists at the end of every committee and floor analysis the Legislature published, 2019-20 through 2025-26. The latest analysis wins when a group changed position.</li>
+<li>Nonprofits: every group in these filings that appears in the IRS master list of tax-exempt organizations, with its latest e-filed 990, 990-EZ or 990-PF (2023-2026): revenue, assets, mission, officers and pay, top contractors, grants made and related organizations.</li>
 <li>Names are matched on normalized spelling, and people also on city. "Also in the records as" and "probably the same person" are name matches only: check them before quoting.</li>
 <li>Each profile shows the largest 250 ties of each kind; counts and totals cover all of them. Receipt numbers open the filing on cal-access.sos.ca.gov.</li>
 </ul>
@@ -165,8 +187,29 @@ const clip=(t,n=70)=>t.length>n?t.slice(0,n-2)+'…':t;
 const KINDS={p:['Person','--per'],o:['Company or group','--org'],c:['Committee','--cmte'],k:['Candidate','--off'],f:['Lobbying firm','--lob'],l:['Official','--off'],b:['Bill','--bill'],m:['Ballot measure','--bill']};
 const KPL={p:'People',o:'Companies and groups',c:'Committees',k:'Candidates',f:'Lobbying firms',l:'Officials',b:'Bills',m:'Ballot measures'};
 // link types: [out label, in label, money?, colour group, path ok]
-const T=[['Gave to','Received contributions from',1,'money',1],['Paid','Was paid by',1,'money',1],['Hired as lobbyists','Lobbying clients',1,'lob',1],['Employs','Works for',0,'lob',1],['Bills it lobbied on','Interests that lobbied it',0,'lob',0],['Behested payments it made to','Behested payments it received from',1,'money',1],['Asked for payments to','Payments asked for by',1,'money',1],['Made payments asked for by','Asked these payers for payments',1,'money',1],['Gifts and meals it paid for','Gifts and meals received from',1,'lob',1],['Independent spending to support','Supported by independent spending from',1,'money',1],['Independent spending to oppose','Opposed by independent spending from',1,'money',1],['Controls','Controlled by',0,'law',1],['Bills authored','Authors',0,'law',1],['Voted yes on','Voted yes',0,'law',0],['Voted no on','Voted no',0,'law',0],['Grants to','Grants from',1,'money',1],['Related organization','Related organization',0,'law',1]];
-const VB=[['gave to','received money from'],['paid','was paid by'],['hired','was hired by'],['employs','works for'],['lobbied on','was lobbied on by'],['made a behested payment to','received a behested payment from'],['asked for a payment to','received a payment asked for by'],['paid at the request of','asked for a payment from'],['paid for gifts to','received gifts from'],['spent to support','was supported by spending from'],['spent to oppose','was opposed by spending from'],['controls','is controlled by'],['authored','was authored by'],['voted yes on','got a yes vote from'],['voted no on','got a no vote from'],['gave a grant to','received a grant from'],['is related to','is related to']];
+const T=[['Gave to','Received contributions from',1,'money',1],['Paid','Was paid by',1,'money',1],['Hired as lobbyists','Lobbying clients',1,'lob',1],['Employs','Works for',0,'lob',1],['Bills it lobbied on','Interests that lobbied it',0,'lob',0],['Behested payments it made to','Behested payments it received from',1,'money',1],['Asked for payments to','Payments asked for by',1,'money',1],['Made payments asked for by','Asked these payers for payments',1,'money',1],['Gifts and meals it paid for','Gifts and meals received from',1,'lob',1],['Independent spending to support','Supported by independent spending from',1,'money',1],['Independent spending to oppose','Opposed by independent spending from',1,'money',1],['Controls','Controlled by',0,'law',1],['Bills authored','Authors',0,'law',1],['Voted yes on','Voted yes',0,'law',0],['Voted no on','Voted no',0,'law',0],['Grants to','Grants from',1,'money',1],['Related organization','Related organization',0,'law',1],['Bills it supported','Groups supporting it',0,'law',0],['Bills it opposed','Groups opposing it',0,'law',0]];
+const VB=[['gave to','received money from'],['paid','was paid by'],['hired','was hired by'],['employs','works for'],['lobbied on','was lobbied on by'],['made a behested payment to','received a behested payment from'],['asked for a payment to','received a payment asked for by'],['paid at the request of','asked for a payment from'],['paid for gifts to','received gifts from'],['spent to support','was supported by spending from'],['spent to oppose','was opposed by spending from'],['controls','is controlled by'],['authored','was authored by'],['voted yes on','got a yes vote from'],['voted no on','got a no vote from'],['gave a grant to','received a grant from'],['is related to','is related to'],['supported','was supported by'],['opposed','was opposed by']];
+const EX=[["Money it gave to candidates, parties, PACs and ballot measure campaigns.","Donations to this campaign or committee, as listed on its own reports."],
+["Money it spent: consultants, ads, mailers, staff, events, and transfers. See the breakdown by type.","Payments it received from campaigns or committees, usually for work such as consulting, printing or ads. These are payments for services, not donations."],
+["Fees it paid lobbying firms to lobby state government on its behalf.","Fees clients paid this firm to lobby for them."],
+["People tied to it as staff: registered lobbyists, officers on its IRS filing, or donors who named it as their employer.","Where this person works or worked: lobbyist registrations, IRS filings, or the employer they wrote on donation forms."],
+["Bills it named in quarterly lobbying reports. The reports do not say which side it took.","Companies, groups and firms that named this bill in lobbying reports."],
+["A behested payment is money given to a charity, nonprofit or government program because an elected official asked for it. Officials must report requests that reach $5,000 a year from one source.","Money it received because an elected official asked a donor to give it."],
+["Payments this official asked others to make, and where that money went.","Officials who asked donors to pay this organization."],
+["Officials whose requests it paid.","Donors who paid at this official's request."],
+["Meals, gifts, travel and event costs it paid for officials and their staff, as reported on lobbying filings.","Meals, gifts, travel and event costs paid for by lobbying interests."],
+["Independent expenditures: ads or mail for a candidate or measure, paid for without coordinating with the campaign. These have no contribution limit.","Outside groups that spent money to help this candidate or measure."],
+["Independent expenditures against a candidate or measure.","Outside groups that spent money against this candidate or measure."],
+["Committees this candidate or official controls.","The candidate or official who controls this committee."],
+["Bills this legislator authored.","The legislators who authored this bill."],
+["Bills this legislator voted for, using each member's last floor vote.","Legislators whose last floor vote was yes."],
+["Bills this legislator voted against.","Legislators whose last floor vote was no."],
+["Grants it reported on its IRS 990.","Grants other nonprofits reported giving it."],
+["Organizations it lists as related on its IRS 990 Schedule R.","Organizations it lists as related on its IRS 990 Schedule R."],
+["Bills it registered support for, as listed in the Legislature's committee analyses.","Groups that registered support, as listed in the Legislature's committee analyses."],
+["Bills it registered opposition to, as listed in the Legislature's committee analyses.","Groups that registered opposition, as listed in the Legislature's committee analyses."]];
+const CAT={TEL:'TV and cable ads',IND:'Outside spending on candidates or measures',LON:'Loans',CNS:'Campaign consultants',PET:'Petition signature gathering',LIT:'Mailers and campaign literature',PRO:'Professional services (legal, accounting)',FND:'Fundraising events',WEB:'Online ads and websites',POL:'Polling',CVC:'Donations to civic groups',OFC:'Office expenses',SAL:'Staff salaries',MBR:'Member communications',POS:'Postage and delivery',CMP:'Campaign items (signs, buttons)',MTG:'Meetings and events',PHO:'Phone banks',RFD:'Refunds to donors',RAD:'Radio ads',PRT:'Newspaper and print ads',FIL:'Filing fees',TRS:'Staff travel',TRC:'Candidate travel',VOT:'Voter registration',LEG:'Legal defense','payment to influence':'Other lobbying payments','990 contractor':'Contractors listed on its IRS 990',agent:'Payments made through agents','':'Other or not itemized by type'};
+const catName=c=>CAT[c]??c;
 const GCOL={money:'--money',lob:'--lob',law:'--bill'};
 const probe=document.createElement('i');probe.style.display='none';document.body.appendChild(probe);
 const rc=v=>{probe.style.color=`var(${v})`;return getComputedStyle(probe).color||'#888'};
@@ -227,21 +270,40 @@ async function show(r){const my=++token;cur=r;$('#home').hidden=true;$('#profile
  $('#who').innerHTML=`<h2>${esc(name(r))}</h2><div class="k">Loading…</div>`;$('#leads').innerHTML='';$('#tables').innerHTML='';$('#pfigs').innerHTML='';
  const e=await rec(r);if(my!==token)return;
  const same=sameAs(r);
- $('#who').innerHTML=`<h2>${esc(name(r))}</h2><div class="k">${esc(kindName(r))}${CT[r]?' · '+esc(CT[r]):''}${e.d&&e.d!==e.st?' · '+esc(e.d):''}${e.x?' · state id '+esc(e.x):''}</div>${e.t||e.au?`<p style="margin:6px 0 0">${NM[r].includes(e.t||'~~')?'':esc(e.t)}${e.au?` <span class="rc">Author: ${esc(e.au)}</span>`:''}${e.st?` <span class="rc">Status: ${esc(e.st)}</span>`:''}</p>`:''}<div>${extLink(r,e)}</div>${same.length?`<p class="rc" style="margin-top:6px">Also in the records as (name match, check before relying on it): ${same.map(x=>L(x)+' <span class="rc">'+esc(kindName(x).toLowerCase())+(CT[x]?', '+esc(CT[x]):'')+(NM[x]===NM[r]&&K[x]===K[r]?', separate filer':'')+'</span>').join(', ')}</p>`:''}`;
+ $('#who').innerHTML=`<h2>${esc(name(r))}</h2><div class="k">${esc(e.np?'Nonprofit':kindName(r))}${CT[r]?' · '+esc(CT[r]):''}${e.d&&e.d!==e.st?' · '+esc(e.d):''}${e.x&&!(e.np&&e.np.ein===e.x)?' · state id '+esc(e.x):''}</div>${e.t||e.au?`<p style="margin:6px 0 0">${NM[r].includes(e.t||'~~')?'':esc(e.t)}${e.au?` <span class="rc">Author: ${esc(e.au)}</span>`:''}${e.st?` <span class="rc">Status: ${esc(e.st)}</span>`:''}</p>`:''}<div>${extLink(r,e)}</div>${same.length?`<p class="rc" style="margin-top:6px">Also in the records as (name match, check before relying on it): ${same.map(x=>L(x)+' <span class="rc">'+esc(kindName(x).toLowerCase())+(CT[x]?', '+esc(CT[x]):'')+(NM[x]===NM[r]&&K[x]===K[r]?', separate filer':'')+'</span>').join(', ')}</p>`:''}`;
  figures(r,e);tables(r,e);map(r,e);
  $('#leads').innerHTML='<p class="wait">Reading the filings around this name…</p>';
  try{const ls=await briefing(r,e,same);if(my!==token)return;$('#leads').innerHTML=ls.length?`<h3 style="margin-top:6px">What the filings show</h3>`+ls.map(l=>`<div class="lead"><strong>${l[0]}</strong><p>${l[1]}</p>${l[2]?`<div class="rc">${l[2]}</div>`:''}</div>`).join(''):'<p class="wait">Only a few filings mention this name. The ties below are everything on record.</p>'}catch(err){console.error(err);$('#leads').innerHTML='<p class="wait">Could not finish the briefing: '+esc(err.message)+'</p>'}}
-function figures(r,e){const f=[];const add=(t,d,lab)=>{const g=G(e,t,d);if(g.cnt)f.push([T[t][2]?short(g.tot):num(g.cnt),lab+(T[t][2]?` (${num(g.cnt)})`:'')])};
- add(0,1,'contributions received');add(0,0,'given to campaigns');add(2,0,'paid to lobbying firms');add(2,1,'lobbying fees received');add(1,0,'spent');add(1,1,'paid to it by campaigns');add(9,0,'independent spending, support');add(10,0,'independent spending, oppose');add(5,0,'behested payments made');add(6,0,'behested payments it asked for');add(8,1,'gifts received');add(8,0,'gifts paid for');add(4,0,'bills lobbied on');add(4,1,'interests lobbying it');add(12,0,'bills authored');add(13,1,'yes votes');add(15,0,'in grants');
- $('#pfigs').innerHTML=f.slice(0,6).map(x=>`<div class="fig1"><b>${esc(x[0])}</b><span>${esc(x[1])}</span></div>`).join('')}
+const GL=[['Money coming in',[[0,1,'Donations received'],[1,1,'Paid to it by campaigns'],[5,1,'Behested payments received'],[15,1,'Grants received'],[2,1,'Lobbying fees received']]],
+['Money going out',[[0,0,'Given to campaigns'],[1,0,'Spent'],[9,0,'Outside spending, support'],[10,0,'Outside spending, oppose'],[15,0,'Grants made']]],
+['Lobbying and favors',[[2,0,'Paid to lobbyists'],[4,0,'Bills lobbied on'],[17,0,'Bills it supported'],[18,0,'Bills it opposed'],[5,0,'Behested payments made'],[8,0,'Gifts paid for officials']]],
+['As an official',[[6,0,'Behested payments asked for'],[8,1,'Gifts received'],[12,0,'Bills authored'],[11,0,'Committees controlled']]],
+['This bill',[[4,1,'Interests lobbying it'],[17,1,'Groups in support'],[18,1,'Groups opposed'],[12,1,'Authors'],[13,1,'Yes votes'],[14,1,'No votes']]]];
+function figures(r,e){let h='';for(const [title,items] of GL){const its=items.map(([t,d,lab])=>{const g=G(e,t,d);if(!g.cnt)return'';const v=T[t][2]&&g.tot?short(g.tot):num(g.cnt);const sub=T[t][2]&&g.tot?` · ${num(g.cnt)} ${g.cnt===1?'tie':'ties'}`:'';return`<a class="it" href="#t${t}_${d}"><span class="v">${esc(v)}</span> <span class="l">${esc(lab)}</span><span class="rc">${sub}</span><div class="x">${esc(EX[t][d])}</div></a>`}).join('');if(its)h+=`<div class="gl"><h4>${esc(title)}</h4>${its}</div>`}
+ $('#pfigs').innerHTML=h;
+ // spending by type
+ let sp='';for(const [key,title,ex] of [['so','What its spending paid for','Its payments grouped by the expense code on each filing.'],['si','What campaigns paid it for','Payments it received from campaigns, grouped by the expense code they used.']]){const rows=(e[key]||[]).filter(x=>x[1]>0).sort((a,b)=>b[1]-a[1]);if(!rows.length)continue;const max=rows[0][1];sp+=`<div class="box"><h3>${esc(title)}</h3><p class="explain">${esc(ex)}</p><div class="bars">${rows.slice(0,10).map(x=>`<div class="bar"><span>${esc(catName(x[0]))} <span class="rc">${num(x[2])} payee${x[2]>1?'s':''}</span></span><b>${short(x[1])}</b><i style="width:${Math.max(2,100*x[1]/max)}%"></i></div>`).join('')}</div></div>`}
+ $('#spend').innerHTML=sp;
+ // nonprofit record
+ const n=e.np;if(!n){$('#npbox').innerHTML='';return}
+ const kv=[['revenue','Revenue'],['expenses','Expenses'],['assets','Assets'],['contributions','Donations and grants received'],['program_revenue','Earned from programs'],['grants_paid','Grants it paid out'],['salaries','Salaries and benefits'],['employees','Employees']].filter(([k])=>n[k]).map(([k,l])=>`<div><b>${k==='employees'?num(n[k]):short(n[k])}</b><span>${esc(l)}</span></div>`).join('');
+ const ein=n.ein;
+ $('#npbox').innerHTML=`<div class="box"><h3>Nonprofit record <small>IRS ${esc(n.form||'')} ${n.year?'for '+n.year:''}</small></h3><p class="explain">${esc(n.kind||'Tax-exempt organization')}${n.private_foundation?', private foundation':''}${n.ruling?`, tax-exempt since ${String(n.ruling).slice(0,4)}`:''} · EIN ${esc(ein)}${n.city?' · '+esc(tc(n.city))+(n.state?', '+esc(n.state):''):''}</p>${n.mission?`<p style="margin:0 0 8px">${esc(n.mission)}</p>`:''}<div class="kv">${kv||(n.bmf_revenue?`<div><b>${short(n.bmf_revenue)}</b><span>Revenue (IRS master file)</span></div>`:'')}</div>
+ ${n.officers&&n.officers.length?`<div class="scroll"><table><thead><tr><th>Officers, directors, key staff</th><th>Title</th><th class="n">Pay</th></tr></thead><tbody>${n.officers.slice(0,10).map(o=>`<tr><td>${esc(tc(o[0]))}</td><td>${esc(tc(o[1]||''))}</td><td class="n">${o[2]?usd(o[2]):'unpaid'}</td></tr>`).join('')}</tbody></table></div>`:''}
+ ${n.contractors&&n.contractors.length?`<div class="scroll" style="margin-top:10px"><table><thead><tr><th>Highest-paid contractors</th><th>For</th><th class="n">Paid</th></tr></thead><tbody>${n.contractors.map(o=>`<tr><td>${esc(tc(o[0]))}</td><td>${esc(o[1]||'')}</td><td class="n">${usd(o[2])}</td></tr>`).join('')}</tbody></table></div>`:''}
+ <p class="rc" style="margin-top:8px"><a href="https://projects.propublica.org/nonprofits/organizations/${esc(ein)}" target="_blank" rel="noopener">All its 990s on ProPublica</a>${n.website&&/\./.test(n.website)?` · <a href="${/^https?:/.test(n.website)?'':'https://'}${esc(n.website.toLowerCase())}" target="_blank" rel="noopener">${esc(n.website.toLowerCase())}</a>`:''}</p></div>`}
+const NOTED=new Set([1,2,3,5,6,7,8,9,10,15,16,17,18]);
+function trow(x,t,money){const note=NOTED.has(t)?(t===1&&x[7]&&(!x[6]||x[6]===x[7])?catName(x[7]):(x[6]||'')):null;return`<tr><td>${L(x[0])}</td><td>${esc(kindName(x[0]))}</td>${money?`<td class="n">${usd(x[1])}</td>`:''}${note!==null?`<td>${esc(note)}</td>`:''}<td class="n">${x[2]}</td><td>${span(x[3],x[4])}</td><td>${receipt(x[5])}</td></tr>`}
 function tables(r,e){const gs=[...e.g].sort((a,b)=>(T[b[0]][2]*b[3]+b[2])-(T[a[0]][2]*a[3]+a[2]));let h='',toc=[];
  for(const [t,d,cnt,tot,rows] of gs){const lab=T[t][d];const id=`t${t}_${d}`;toc.push(`<a href="#${id}">${esc(lab)} (${num(cnt)})</a>`);const money=T[t][2];
-  h+=`<div class="grp" id="${id}"><h3>${esc(lab)} <small>${num(cnt)} on record${money&&tot?`, ${usd(tot)} in all`:''}${cnt>rows.length?`, largest ${rows.length} shown`:''}</small></h3><div class="scroll"><table><thead><tr><th>Name</th><th>Kind</th>${money?'<th class="n">Amount</th>':''}<th class="n">Filings</th><th>When</th><th>Receipt</th></tr></thead><tbody>${rows.slice(0,40).map(x=>`<tr><td>${L(x[0])}</td><td>${esc(kindName(x[0]))}</td>${money?`<td class="n">${usd(x[1])}</td>`:''}<td class="n">${x[2]}</td><td>${span(x[3],x[4])}</td><td>${receipt(x[5])}</td></tr>`).join('')}</tbody></table></div>${rows.length>40?`<button class="lnk more" type="button" data-t="${t}" data-d="${d}">Show all ${rows.length}</button>`:''}</div>`}
+  h+=`<div class="grp" id="${id}"><h3>${esc(lab)} <small>${num(cnt)} on record${money&&tot?`, ${usd(tot)} in all`:''}${cnt>rows.length?`, largest ${rows.length} shown`:''}</small></h3><p class="explain">${esc(EX[t][d])}</p><div class="scroll"><table><thead><tr><th>Name</th><th>Kind</th>${money?'<th class="n">Amount</th>':''}${NOTED.has(t)?'<th>What for</th>':''}<th class="n">Filings</th><th>When</th><th>Receipt</th></tr></thead><tbody>${rows.slice(0,40).map(x=>trow(x,t,money)).join('')}</tbody></table></div>${rows.length>40?`<button class="lnk more" type="button" data-t="${t}" data-d="${d}">Show all ${rows.length}</button>`:''}</div>`}
  $('#toc').innerHTML=toc.join('');$('#tables').innerHTML=h||'<p class="note">No ties on record.</p>'}
-$('#tables').addEventListener('click',async e=>{const b=e.target.closest('.more');if(!b)return;const en=await rec(cur);const t=+b.dataset.t,d=+b.dataset.d,g=G(en,t,d),money=T[t][2];const tb=b.previousElementSibling.querySelector('tbody');tb.innerHTML=g.rows.map(x=>`<tr><td>${L(x[0])}</td><td>${esc(kindName(x[0]))}</td>${money?`<td class="n">${usd(x[1])}</td>`:''}<td class="n">${x[2]}</td><td>${span(x[3],x[4])}</td><td>${receipt(x[5])}</td></tr>`).join('');b.remove()});
+$('#tables').addEventListener('click',async e=>{const b=e.target.closest('.more');if(!b)return;const en=await rec(cur);const t=+b.dataset.t,d=+b.dataset.d,g=G(en,t,d),money=T[t][2];const tb=b.previousElementSibling.querySelector('tbody');tb.innerHTML=g.rows.map(x=>trow(x,t,money)).join('');b.remove()});
 
 // ---------- briefing ----------
 function tally(lists,exclude){const m=new Map();lists.forEach((rows,i)=>{for(const x of rows){if(exclude.has(x.r))continue;const v=m.get(x.r)||{r:x.r,n:0,a:0,via:[]};v.n++;v.a+=x.a;v.via.push(i);m.set(x.r,v)}});return[...m.values()]}
+async function authorDonors(authors){const m=new Map();for(const a of authors){for(const s of [...new Set([a,...sameAs(a)])].filter(x=>K[x]==='k')){const se=await rec(s);const cm=[s,...rowsOf(se,11,0).map(x=>x.r)];const ce=await recs(cm.slice(0,10));ce.forEach(c=>{for(const d of rowsOf(c,0,1)){m.set(d.r,(m.get(d.r)||0)+d.a);const f=fam(d.r);if(f)m.set('f:'+f,(m.get('f:'+f)||0)+d.a)}})}}return m}
+const gaveTo=(m,r)=>m.get(r)||m.get('f:'+fam(r))||0;
 async function briefing(r,e,same){const out=[];const k=K[r];const me=new Set([r,...same]);
  // roll up candidates and officials to the committees they control
  let selfC=[r];let cands=[];
@@ -253,7 +315,7 @@ async function briefing(r,e,same){const out=[];const k=K[r];const me=new Set([r,
  let inRows=rowsOf(e,0,1),inTot=G(e,0,1).tot;
  if(ctrlE.length){const m=new Map();inTot=0;ctrlE.forEach((ce,i)=>{inTot+=G(ce,0,1).tot;for(const x of rowsOf(ce,0,1)){const v=m.get(x.r)||{...x,a:0,n:0};v.a+=x.a;v.n+=x.n;m.set(x.r,v)}});for(const x of inRows){const v=m.get(x.r)||{...x,a:0,n:0};v.a+=x.a;m.set(x.r,v)}inTot+=G(e,0,1).tot;inRows=[...m.values()].sort((a,b)=>b.a-a.a)}
  {const internal=inRows.filter(x=>me.has(x.r)).reduce((a,x)=>a+x.a,0);if(internal&&ctrlE.length)inTot-=internal;inRows=inRows.filter(x=>!me.has(x.r))}
- if(ctrlE.length&&inTot>0&&cur===r){$('#pfigs').insertAdjacentHTML('afterbegin',`<div class="fig1"><b>${short(inTot)}</b><span>raised by committees it controls</span></div>`)}
+ if(ctrlE.length&&inTot>0&&cur===r){$('#pfigs').insertAdjacentHTML('afterbegin',`<div class="gl"><h4>All its campaigns together</h4><a class="it" href="#leads"><span class="v">${short(inTot)}</span> <span class="l">Raised</span><span class="rc"> · ${ctrlE.length} committee${ctrlE.length>1?'s':''}</span><div class="x">Donations to every committee this candidate controls, not counting transfers between them.</div></a></div>`)}
  if(inRows.length){const top=inRows.slice(0,5),s=top.reduce((a,x)=>a+x.a,0);out.push([`${short(inTot)} raised${ctrlE.length?` across ${ctrlE.length} committee${ctrlE.length>1?'s':''} it controls, not counting transfers between them`:''}; the top five donors gave ${pct(s,inTot)} of it`,`${list(top,5)}.`,ctrlE.length?'Committees: '+ctrl.slice(0,6).map(L).join(', '):''])}
  // biggest donors' other targets
  const donors=inRows.filter(x=>!me.has(x.r)).slice(0,8);
@@ -285,6 +347,13 @@ async function briefing(r,e,same){const out=[];const k=K[r];const me=new Set([r,
   const authors=new Map();be.forEach((b,i)=>{for(const a of rowsOf(b,12,1))authors.set(a.r,(authors.get(a.r)||0)+1)});
   if(authors.size&&outRows.length){const got=[];const outSet=new Map(outRows.map(x=>[x.r,x]));for(const [a,c] of authors){for(const s of [...new Set([a,...sameAs(a)])].filter(x=>K[x]==='k')){const se=await rec(s);const cm=[s,...rowsOf(se,11,0).map(x=>x.r)];let amt=0;for(const c2 of cm)if(outSet.has(c2))amt+=outSet.get(c2).a;if(amt)got.push({r:a,a:amt,c})}}
    if(got.length){got.sort((a,b)=>b.a-a.a);out.push([`It gave money to authors of bills it lobbied`,`${got.slice(0,6).map(g=>`${L(g.r)} (${short(g.a)}, author of ${g.c} of them)`).join(', ')}.`,'Author matched to candidate by name; money includes committees the candidate controls.'])}}}
+ // positions on bills
+ const sup=rowsOf(e,17,0),opp=rowsOf(e,18,0);
+ if(sup.length||opp.length){const spons=[...sup,...opp].filter(x=>/sponsor/i.test(x.note||''));
+  out.push([`Took a public side on ${num(G(e,17,0).cnt+G(e,18,0).cnt)} bills: ${num(G(e,17,0).cnt)} for, ${num(G(e,18,0).cnt)} against`,`${spons.length?`Sponsored: ${spons.slice(0,5).map(x=>L(x.r)).join(', ')}. `:''}${opp.length?`Opposed, most recent: ${[...opp].sort((a,b)=>b.f1-a.f1).slice(0,4).map(x=>L(x.r)).join(', ')}.`:''}`,'From the support and opposition lists in the Legislature\'s committee analyses.']);
+  if(outRows.length){const mine=[...sup.map(x=>({...x,s:'for'})),...opp.map(x=>({...x,s:'against'}))].sort((a,b)=>b.f1-a.f1).slice(0,30);const be=await recs(mine.map(x=>x.r));const outM=new Map(outRows.map(x=>[x.r,x.a]));const hits=[];
+   for(let i=0;i<be.length;i++){for(const a of rowsOf(be[i],12,1)){let amt=0;for(const s of [...new Set([a.r,...sameAs(a.r)])].filter(x=>K[x]==='k')){const se=await rec(s);for(const c of [s,...rowsOf(se,11,0).map(x=>x.r)])amt+=outM.get(c)||0}if(amt)hits.push({b:mine[i].r,side:mine[i].s,a:a.r,amt})}}
+   if(hits.length){hits.sort((x,y)=>y.amt-x.amt);out.push([`It funded the authors of bills it took a side on`,hits.slice(0,6).map(h=>`${L(h.a)} (${short(h.amt)}), author of ${L(h.b)}, which it was ${h.side}`).join('; ')+'.','Money counts the author\'s own committees, matched to the legislator by name.'])}}}
  // behests
  const bp=rowsOf(e,7,0);if(bp.length)out.push([`Made ${short(G(e,7,0).tot)} in payments because officials asked`,`Asked by ${list(bp,5)}. Paid to ${list(rowsOf(e,5,0),4)}.`,'FPPC Form 803 behested payment reports.']);
  const rq=rowsOf(e,6,0);if(rq.length){out.push([`Asked donors for ${short(G(e,6,0).tot)} in behested payments`,`Went to ${list(rq,4)}. Payers: ${list(rowsOf(e,7,1),6)}.`,'']);}
@@ -302,7 +371,10 @@ async function briefing(r,e,same){const out=[];const k=K[r];const me=new Set([r,
   if(t.length&&inRows.length){const donor=new Map();for(const x of inRows){donor.set(x.r,(donor.get(x.r)||0)+x.a);const f=fam(x.r);if(f)donor.set('f:'+f,(donor.get('f:'+f)||0)+x.a)}const both=t.map(v=>({...v,g:donor.get(v.r)||donor.get('f:'+fam(v.r))||0})).filter(v=>v.g).sort((a,b)=>b.g-a.g);
    if(both.length)out.push([`${both.length} interests lobbied these bills and also gave to the author's campaigns`,`${both.slice(0,8).map(v=>`${L(v.r)} (${short(v.g)}, lobbied ${v.n} bill${v.n>1?'s':''})`).join(', ')}.`,'Money counts the candidate and the committees they control, and includes a lobbying client\'s own PAC when the names match.'])}}
  // a bill
- if(k==='b'){const lob=rowsOf(e,4,1),au=rowsOf(e,12,1),y=G(e,13,1).cnt,n=G(e,14,1).cnt;
+ if(k==='b'){const bs=rowsOf(e,17,1),bo=rowsOf(e,18,1);
+  if(bs.length||bo.length){const sp=x=>L(x.r)+(/sponsor/i.test(x.note||'')?' <b>(sponsor)</b>':'')+(/amended/i.test(x.note||'')?' (if amended)':'');out.push([`${num(G(e,17,1).cnt)} groups registered support, ${num(G(e,18,1).cnt)} opposition`,`${bs.length?`For: ${[...bs].sort((a,b)=>/sponsor/i.test(b.note||'')-/sponsor/i.test(a.note||'')).slice(0,8).map(sp).join(', ')}. `:''}${bo.length?`Against: ${bo.slice(0,8).map(sp).join(', ')}.`:''}`,'From the Legislature\'s committee analyses of this bill.']);
+   const au=rowsOf(e,12,1).map(x=>x.r);if(au.length){const m=await authorDonors(au);const fs=bs.map(x=>({r:x.r,g:gaveTo(m,x.r),s:'for'})).concat(bo.map(x=>({r:x.r,g:gaveTo(m,x.r),s:'against'}))).filter(x=>x.g).sort((a,b)=>b.g-a.g);if(fs.length)out.push([`${fs.length} groups that took a side also gave to the author's campaigns`,fs.slice(0,8).map(x=>`${L(x.r)} (${x.s}, ${short(x.g)})`).join(', ')+'.','Counts the largest donors to each committee the author controls, including a group\'s own PAC when the names match.'])}}
+const lob=rowsOf(e,4,1),au=rowsOf(e,12,1),y=G(e,13,1).cnt,n=G(e,14,1).cnt;
   if(lob.length)out.push([`${num(G(e,4,1).cnt)} clients and firms named this bill in lobbying reports`,`${lob.filter(x=>K[x.r]!=='f').slice(0,8).map(x=>L(x.r)).join(', ')}.`,'Reports do not say which side anyone took.']);
   if(y||n)out.push([`Last floor votes: ${y} yes, ${n} no`,'','From each legislator\'s last recorded floor vote.']);
   if(au.length&&lob.length){const lset=new Set(lob.map(x=>x.r));const lfam=new Map();for(const x of lob){const f=fam(x.r);if(f)lfam.set(f,x.r)}const hits=[];for(const a of au){for(const s of [...new Set([a.r,...sameAs(a.r)])].filter(x=>K[x]==='k')){const se=await rec(s);const cm=[s,...rowsOf(se,11,0).map(x=>x.r)];const ce=await recs(cm);ce.forEach(c=>{for(const d of rowsOf(c,0,1)){const hit=lset.has(d.r)?d.r:lfam.get(fam(d.r));if(hit!=null)hits.push({r:hit,via:d.r,a:d.a,au:a.r})}})}}
@@ -330,7 +402,7 @@ function setNet(center,ties){const nodes=new Map(),links=new Map();const N=r=>{i
 function layout(){if(sim)sim.stop();sim=d3.forceSimulation(net.nodes).force('link',d3.forceLink(net.links).id(d=>d.id).distance(l=>60+((l.source.r||5)+(l.target.r||5))*2).strength(.5)).force('charge',d3.forceManyBody().strength(-160)).force('collide',d3.forceCollide(d=>d.r+3)).force('x',d3.forceX(0).strength(.04)).force('y',d3.forceY(0).strength(.04)).stop();
  const c=net.nodes.find(n=>n.id===net.center);if(c){c.fx=0;c.fy=0}for(let i=0;i<240;i++)sim.tick();fit();
  const ks=[...new Set(net.nodes.map(n=>n.k))];$('#legend').innerHTML=ks.map(k=>`<span><i class="dot" style="background:var(${KINDS[k][1]})"></i>${esc(KPL[k])}</span>`).join('')+Object.entries({money:'Money',lob:'Lobbying, gifts',law:'Bills, control'}).map(([g,l])=>`<span><i style="width:14px;height:3px;background:var(${GCOL[g]});display:inline-block"></i>${l}</span>`).join('')}
-async function map(r,e){picked=null;$('#card').hidden=true;setNet(r,addTies(r,e,6))}
+async function map(r,e){picked=null;$('#card').hidden=true;$('#help').hidden=false;setNet(r,addTies(r,e,6))}
 $('#grow').onclick=async()=>{if(!net)return;$('#grow').disabled=true;const ids=net.nodes.map(n=>n.id).filter(x=>x!==net.center).sort((a,b)=>a-b).slice(0,30);const es=await recs(ids);let ties=net.links.map(l=>({a:l.source.id,b:l.target.id,t:l.t,amt:l.amt}));es.forEach((e,i)=>{ties=ties.concat(addTies(ids[i],e,2))});if(ties.length>2500)ties=ties.slice(0,2500);setNet(net.center,ties);$('#grow').disabled=false};
 function draw(){if(!net)return;readCols();ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,W,H);ctx.save();ctx.translate(tf.x,tf.y);ctx.scale(tf.k,tf.k);
  const on=picked?new Set([picked.id,...net.links.filter(l=>l.source.id===picked.id||l.target.id===picked.id).flatMap(l=>[l.source.id,l.target.id])]):null;
@@ -342,8 +414,21 @@ function draw(){if(!net)return;readCols();ctx.setTransform(dpr,0,0,dpr,0,0);ctx.
  ctx.restore()}
 const zoom=d3.zoom().scaleExtent([.1,8]).on('zoom',ev=>{tf=ev.transform;draw()});
 d3.select(cv).call(zoom).on('dblclick.zoom',null).on('click',ev=>{if(!net)return;const [mx,my]=d3.pointer(ev);const x=(mx-tf.x)/tf.k,y=(my-tf.y)/tf.k;let best=null,bd=1e9;for(const n of net.nodes){const d=(n.x-x)**2+(n.y-y)**2;if(d<bd&&d<(n.r+8/tf.k)**2){bd=d;best=n}}picked=best;card();draw()});
-function card(){const c=$('#card');if(!picked){c.hidden=true;return}const ls=net.links.filter(l=>l.source.id===picked.id||l.target.id===picked.id);const lines=ls.slice(0,5).map(l=>{const out=l.source.id===picked.id,o=out?l.target:l.source;return`${esc(VB[l.t][out?0:1])} ${esc(clip(o.n,40))}${l.amt?' '+short(l.amt):''}`});
- c.hidden=false;c.innerHTML=`<b>${esc(picked.n)}</b><div class="rc">${esc(kindName(picked.id))}${CT[picked.id]?' · '+esc(CT[picked.id]):''}</div><div style="margin-top:6px">${lines.join('<br>')}</div><div class="row2">${picked.id!==net.center?`<button class="act" type="button" data-go="${picked.id}">Open its briefing</button>`:''}<button class="lnk" type="button" id="cardx">Close</button></div>`;$('#cardx').onclick=()=>{picked=null;card();draw()}}
+let cardTok=0;
+async function card(){const c=$('#card');if(!picked){c.hidden=true;$('#help').hidden=false;return}const my=++cardTok,p=picked;$('#help').hidden=true;
+ const ls=net.links.filter(l=>l.source.id===p.id||l.target.id===p.id);
+ const rel=p.id===net.center?[]:ls.filter(l=>l.source.id===net.center||l.target.id===net.center).map(l=>{const out=l.source.id===p.id;return`${esc(p.n)} <b>${esc(VB[l.t][out?0:1])}</b> ${esc(clip(name(net.center),40))}${l.amt?' · '+usd(l.amt):''}`});
+ c.hidden=false;c.innerHTML=`<b style="font-size:16px">${esc(p.n)}</b><div class="rc">${esc(kindName(p.id))}${CT[p.id]?' · '+esc(CT[p.id]):''}</div>${rel.length?`<div style="margin-top:6px">${rel.join('<br>')}</div>`:''}<div class="wait" style="margin-top:6px">Loading…</div>`;
+ const e=await rec(p.id);if(my!==cardTok)return;
+ const facts=[];for(const [,items] of GL)for(const [t,d,lab] of items){const g=G(e,t,d);if(g.cnt)facts.push(`<div><b>${T[t][2]&&g.tot?short(g.tot):num(g.cnt)}</b> ${esc(lab.toLowerCase())}</div>`)}
+ const top=[];for(const [t,d,cnt,tot,rows] of e.g){if(t===13||t===14)continue;for(const x of rows.slice(0,3))if(x[0]!==net.center)top.push({t,d,x})}top.sort((a,b)=>(b.x[1]||0)-(a.x[1]||0));
+ c.innerHTML=`<b style="font-size:16px">${esc(p.n)}</b><div class="rc">${esc(kindName(p.id))}${CT[p.id]?' · '+esc(CT[p.id]):''}${e.d&&!e.t?' · '+esc(clip(e.d,80)):''}</div>${e.t?`<div class="rc">${esc(clip(e.t,120))}</div>`:''}${e.np&&e.np.mission?`<div class="rc">${esc(clip(e.np.mission,160))}</div>`:''}
+ ${rel.length?`<div style="margin-top:8px">${rel.join('<br>')}</div>`:''}
+ ${facts.length?`<div style="margin-top:8px;display:grid;gap:2px">${facts.slice(0,5).join('')}</div>`:''}
+ ${top.length?`<div style="margin-top:8px"><span class="rc">Its biggest other ties</span><br>${top.slice(0,4).map(({t,d,x})=>`${esc(VB[t][d])} ${L(x[0])}${x[1]?' '+short(x[1]):''}`).join('<br>')}</div>`:''}
+ <div class="row2">${p.id!==net.center?`<button class="act" type="button" data-go="${p.id}">Open its full page</button>`:''}<button class="lnk" type="button" id="cardgrow">Show its connections here</button><button class="lnk" type="button" id="cardx">Close</button></div>`;
+ $('#cardx').onclick=()=>{picked=null;card();draw()};
+ $('#cardgrow').onclick=()=>{const ties=net.links.map(l=>({a:l.source.id,b:l.target.id,t:l.t,amt:l.amt})).concat(addTies(p.id,e,4));setNet(net.center,ties);picked=net.nodes.find(n=>n.id===p.id)||null;draw()}}
 function fit(){if(!net)return;if(!W){needFit=true;return}needFit=false;const xs=net.nodes.map(n=>n.x),ys=net.nodes.map(n=>n.y);const x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);const k=Math.min(2,W/(x1-x0+220),H/(y1-y0+80));tf=d3.zoomIdentity.translate(W/2-k*(x0+x1)/2,H/2-k*(y0+y1)/2).scale(k);d3.select(cv).call(zoom.transform,tf)}
 $('#zin').onclick=()=>d3.select(cv).transition().call(zoom.scaleBy,1.4);$('#zout').onclick=()=>d3.select(cv).transition().call(zoom.scaleBy,1/1.4);$('#zfit').onclick=fit;
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change',draw);new MutationObserver(draw).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});

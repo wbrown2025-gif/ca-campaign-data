@@ -229,7 +229,9 @@ def main(argv=None):
     p.add_argument("--stage", help="stage.duckdb from influence.stage_calaccess (full CAL-ACCESS export)")
     p.add_argument("--behested", help="FPPC BehestedPayments.xls")
     p.add_argument("--bills", help="bills.duckdb from influence.stage_bills (leginfo bills and votes)")
-    p.add_argument("--nonprofits", help="nonprofits.json from influence.nonprofits")
+    p.add_argument("--nonprofits", help="nonprofits.json from influence.nonprofits or influence.nonprofits_bulk")
+    p.add_argument("--positions", help="positions.duckdb from influence.stage_analyses (support/opposition)")
+    p.add_argument("--as-of", help="date of the CAL-ACCESS export, recorded in meta")
     a = p.parse_args(argv)
     src = open_source(a.nightly)
     g = Graph(a.out)
@@ -251,6 +253,11 @@ def main(argv=None):
     if a.nonprofits:
         from .load_extra import load_nonprofits
         load_nonprofits(g, a.nonprofits)
+    if a.positions:
+        from .load_extra import load_positions
+        load_positions(g, a.positions)
+    if a.as_of:
+        meta["calaccess_export"] = a.as_of
     print("writing graph ...")
     g.finish(meta)
     for k, n in g.db.execute("SELECT kind, COUNT(*) FROM entities GROUP BY kind"):
