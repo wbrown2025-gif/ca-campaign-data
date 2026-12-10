@@ -90,3 +90,50 @@ python -m influence.export_full graph.db bills.duckdb OUT nonprofits_full.json
   pubinfo archives (Word files), latest analysis wins, sponsor flag kept. Edge types `supported` / `opposed`.
 - Export adds per-link notes (gift descriptions, behest purposes, expense category), spending totals by
   expense code (`so`/`si`), and a nonprofit profile (`np`) per entity.
+
+### Federal, state-spending and city sources (Dec 10, later)
+
+```
+# Federal money (FEC bulk files for cycles 2020-2026; the national individual files are streamed and cut to CA rows)
+scripts/fec_indiv.sh 2026   # and 2024, 2022, 2020: writes indiv_ca_YYYY.txt (needs sizes.txt, see the script)
+python -m influence.stage_fec FEC_DIR fec.duckdb
+# Federal lobbying for California clients (LDA.gov API, no key; resumable)
+python -m influence.stage_lda fetch lda_raw && python -m influence.stage_lda stage lda_raw lda.duckdb
+# IRS Section 527 political organizations (forms.irs.gov full data file, about 370 MB zipped)
+python -m influence.stage_527 PolOrgsFullData.zip irs527.duckdb --since 2019
+# State payments to vendors (Open FI$Cal monthly vendor files, downloaded one at a time and summed)
+python -m influence.stage_fiscal MonthlyVendorTransactionPointer.csv fiscal.duckdb --from-fy 21
+# San Francisco and Los Angeles ethics commission open data (Socrata CSV exports, see the module docstring)
+python -m influence.stage_local LOCAL_DIR local.duckdb --calaccess stage.duckdb --since 2010
+
+python -m influence.build_graph campaigns.db graph.db --stage stage.duckdb --behested BehestedPayments.xls \
+    --bills bills.duckdb --nonprofits nonprofits_full.json --positions positions.duckdb \
+    --fec fec.duckdb --lda lda.duckdb --irs527 irs527.duckdb --fiscal fiscal.duckdb --local local.duckdb --as-of YYYY-MM-DD
+python -m influence.export_full graph.db bills.duckdb OUT nonprofits_full.json
+```
+
+New link types: `fed_gave` (FEC and IRS 527 contributions), `sponsors` (company or union -> its federal PAC),
+`state_paid` (state department -> vendor, net per department and vendor). New entity kind `agency`
+(state departments, Congress and federal agencies, LA city offices). Edges carry `n`, the number of
+transactions summed into the row, because the bulk sources arrive pre-summed.
+
+Inclusion rules, so the explorer gains the people that matter without millions of one-off names:
+- FEC: every California contribution, deduplicated at the committee that kept it (ActBlue/WinRed conduit
+  lines, memo entries and refunds dropped). People already in the graph keep all federal gifts ($200+ total);
+  people new to it need $5,000+. Federal candidates for CA seats join a state candidate record only on an
+  exact first and last name match (state candidates only, not officials).
+- LDA: client -> firm fees per quarter (amendments replace originals), client -> federal bodies lobbied,
+  firm -> lobbyist with the lobbyist's "covered position" (former government job). In-house spending goes
+  into the company's description.
+- IRS 527: groups based in CA or matching an org that gave $10,000+ to CA committees; donors $1,000+.
+  Schedule A lines that are not donors (aggregate/threshold rows, "total contributions", member dues,
+  "not a contribution" notes) are dropped.
+- FI$Cal: net per department and vendor (reversals are booked under other categories); payments to other
+  governments (counties, cities, school and special districts, courts, UC/CSU, transit and housing
+  authorities, other departments) are always left out, since they are transfers rather than contracts;
+  new vendors need $250,000+.
+- Cities: committees that also file with the SOS are skipped (CAL-ACCESS has them); 497s dropped when the
+  460 repeats them; agent (Schedule G) lines dropped to avoid double counting; new donors need $500+.
+  San Francisco filings carry no election date, so a measure's year is the first election on or after
+  the spending date; numbered measures in city filings are statewide propositions and are labeled so.
+

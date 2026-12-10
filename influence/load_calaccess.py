@@ -74,6 +74,12 @@ class Officials:
             return max(c, key=lambda e: self.weight[e])
         return None
 
+    def find_candidate(self, g, name):
+        """Like find, but only people who ran for state office (not officials named in gift or behest reports)."""
+        f, l = self.split(name)
+        c = [e for e in self.by_full.get((f, l), ()) if g.kind_of(e) == "candidate"] if l else []
+        return max(c, key=lambda e: self.weight[e]) if c else None
+
     def resolve(self, g, name, position=None, source=S):
         """Known candidate if the name matches one, else an 'official' node keyed by the clean name."""
         raw = (name or "").strip()
@@ -268,11 +274,16 @@ def load_calaccess(g, stage_path, log=print):
             if t is None:
                 t = officials.resolve(g, f"{cf or ''} {cl}".strip(), "candidate (IE target)")
         elif bal or baln:
-            yr = (edate or dt or "")[:4]
+            yr = (edate or "")[:4]
+            if not yr or yr < "2000":       # placeholder election dates (1900, 1950): use the spending year
+                yr = (dt or "")[:4]
             key = f"{yr}|{clean(baln or '')}|{clean(bal or '')[:40]}"
             t = measure.get(key)
             if t is None:
-                label = f"Prop {baln.strip()} ({yr}): {bal.strip()}" if baln and bal else (bal or f"Measure {baln}")
+                num = (baln or "").strip(" -(.#")
+                num = "" if num.upper() in ("TBD", "NA", "N/A", "") else num
+                label = f"Prop {num} ({yr}): {bal.strip()}" if num and bal else \
+                    (f"{bal.strip()} ({yr})" if bal else f"Measure {num} ({yr})")
                 t = measure[key] = g.entity("measure", key, label.strip(), detail=f"ballot measure {yr}", source=S)
         if t:
             g.edge(committee(fid), t, "ie_oppose" if (so or "").upper().startswith("O") else "ie_support", amt, dt, None,

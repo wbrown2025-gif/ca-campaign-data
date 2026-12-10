@@ -20,12 +20,16 @@ import pandas as pd
 CAP = 250
 SHARD_BYTES = 3_000_000
 KIND = {"person": "p", "org": "o", "committee": "c", "candidate": "k", "firm": "f",
-        "official": "l", "bill": "b", "measure": "m"}
+        "official": "l", "bill": "b", "measure": "m", "agency": "a"}
 TYPES = ["gave", "paid", "hired", "employs", "lobbied", "behested", "requested",
          "behest_payer", "gift", "ie_support", "ie_oppose", "controls", "authored",
-         "voted_yes", "voted_no", "grant", "related", "supported", "opposed"]
+         "voted_yes", "voted_no", "grant", "related", "supported", "opposed",
+         "fed_gave", "sponsors", "state_paid"]
 NOTE_TYPES = ("paid", "hired", "employs", "behested", "requested", "behest_payer", "gift", "grant",
-              "supported", "opposed", "related", "ie_support", "ie_oppose")
+              "supported", "opposed", "related", "ie_support", "ie_oppose", "lobbied",
+              "fed_gave", "sponsors", "state_paid")
+CAT_TYPES = ("paid", "state_paid", "fed_gave", "hired", "lobbied")   # rows also carry the category
+SPEND = {"paid": ("so", "si"), "state_paid": ("go", "gi")}         # totals by category, out and in
 BILL_NAME = re.compile(r"^([A-Z0-9]+?)\s+(\d+)\s+\((\d{4})-")
 
 
@@ -162,7 +166,7 @@ def main(argv=None):
         select *, row_number() over (partition by me, type, dir
                order by coalesce(total,0) desc, last_date desc nulls last, other) k
         from dir) where k <= {CAP}""")
-    d.execute("create table top_all as select me, type, dir, total, cat from dir where type = 'paid'")
+    d.execute("create table top_all as select me, type, dir, total, cat from dir where type in ('paid', 'state_paid')")
     d.execute("drop table dir")
 
     log("writing shards")
@@ -171,9 +175,9 @@ def main(argv=None):
         groups.setdefault(me, []).append([tcode.get(t, 0), di, cnt, round(tot or 0)])
     # spending broken out by expense category, both what an entity paid and what it was paid
     spend = {}
-    for me, di, cat, tot, cnt in d.execute("""select me, dir, cat, sum(coalesce(total,0)), count(*) from top_all
-                                              where type = 'paid' group by 1,2,3""").fetchall():
-        spend.setdefault(me, {}).setdefault("so" if di == 0 else "si", []).append([cat or "", round(tot), cnt])
+    for me, t, di, cat, tot, cnt in d.execute("""select me, type, dir, cat, sum(coalesce(total,0)), count(*) from top_all
+                                                 group by 1,2,3,4""").fetchall():
+        spend.setdefault(me, {}).setdefault(SPEND[t][di], []).append([cat or "", round(tot), cnt])
     cur = d.execute("""select me, type, dir, other, total, n, first_date, last_date, f, note, cat
                        from top order by me, type, dir, k""")
     starts, shard, size, idx = [], [], 0, 0
@@ -225,8 +229,8 @@ def main(argv=None):
                 if t == "paid" and cat and not txt:
                     txt = cat
                 row.append(txt[:90] or None)
-                if t == "paid":
-                    row.append(cat or None)
+                if t in CAT_TYPES:
+                    row.append((cat or "")[:60] or None)
             while row and row[-1] is None:
                 row.pop()
             rowsets.setdefault((tcode.get(t, 0), di), []).append(row)

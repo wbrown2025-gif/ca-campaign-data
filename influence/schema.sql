@@ -27,7 +27,8 @@ CREATE TABLE edges (
     category TEXT,             -- expense code, form schedule ...
     note TEXT,
     source TEXT NOT NULL,      -- which dataset
-    filing_id TEXT
+    filing_id TEXT,
+    n INTEGER NOT NULL DEFAULT 1   -- transactions summed into this row (bulk sources arrive pre-summed)
 );
 CREATE INDEX ix_edges_src ON edges(src, type);
 CREATE INDEX ix_edges_dst ON edges(dst, type);

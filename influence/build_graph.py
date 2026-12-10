@@ -62,15 +62,15 @@ class Graph:
             return self.org(last, city, state, source)
         return self.person(last, first, city, state, source)
 
-    def edge(self, src, dst, type_, amount=None, date=None, category=None, note=None, source="", filing_id=None):
+    def edge(self, src, dst, type_, amount=None, date=None, category=None, note=None, source="", filing_id=None, n=1):
         if src and dst and src != dst:
-            self.edges.append((src, dst, type_, amount, clean_date(date), category, note, source, filing_id))
+            self.edges.append((src, dst, type_, amount, clean_date(date), category, note, source, filing_id, n))
             if len(self.edges) >= 500_000:
                 self.flush()
 
     def flush(self):
-        self.db.executemany("INSERT INTO edges(src,dst,type,amount,date,category,note,source,filing_id) "
-                            "VALUES (?,?,?,?,?,?,?,?,?)", self.edges)
+        self.db.executemany("INSERT INTO edges(src,dst,type,amount,date,category,note,source,filing_id,n) "
+                            "VALUES (?,?,?,?,?,?,?,?,?,?)", self.edges)
         self.edges = []
 
     def merge(self, src, dst):
@@ -125,7 +125,7 @@ class Graph:
             db.execute("UPDATE edges SET dst = (SELECT b FROM remap WHERE a = dst) WHERE dst IN (SELECT a FROM remap)")
             db.execute("DELETE FROM edges WHERE src = dst")
             db.execute("DELETE FROM entities WHERE id IN (SELECT a FROM remap)")
-        db.execute("""INSERT INTO links SELECT src,dst,type,SUM(amount),COUNT(*),MIN(date),MAX(date)
+        db.execute("""INSERT INTO links SELECT src,dst,type,SUM(amount),SUM(n),MIN(date),MAX(date)
                       FROM edges GROUP BY src,dst,type""")
         db.execute("INSERT INTO entity_fts(rowid,name) SELECT id,name FROM entities")
         db.executemany("INSERT INTO meta VALUES (?,?)", list(meta.items()))
@@ -231,6 +231,11 @@ def main(argv=None):
     p.add_argument("--bills", help="bills.duckdb from influence.stage_bills (leginfo bills and votes)")
     p.add_argument("--nonprofits", help="nonprofits.json from influence.nonprofits or influence.nonprofits_bulk")
     p.add_argument("--positions", help="positions.duckdb from influence.stage_analyses (support/opposition)")
+    p.add_argument("--fec", help="fec.duckdb from influence.stage_fec (federal contributions, PACs, candidates)")
+    p.add_argument("--lda", help="lda.duckdb from influence.stage_lda (federal lobbying for California clients)")
+    p.add_argument("--irs527", help="irs527.duckdb from influence.stage_527 (IRS political organizations)")
+    p.add_argument("--fiscal", help="fiscal.duckdb from influence.stage_fiscal (state payments to vendors)")
+    p.add_argument("--local", help="local.duckdb from influence.stage_local (San Francisco and Los Angeles filings)")
     p.add_argument("--as-of", help="date of the CAL-ACCESS export, recorded in meta")
     a = p.parse_args(argv)
     src = open_source(a.nightly)
@@ -256,6 +261,26 @@ def main(argv=None):
     if a.positions:
         from .load_extra import load_positions
         load_positions(g, a.positions)
+    if a.fec:
+        from .load_fec import load_fec
+        load_fec(g, a.fec)
+        meta["fec"] = "yes"
+    if a.lda:
+        from .load_lda import load_lda
+        load_lda(g, a.lda)
+        meta["lda"] = "yes"
+    if a.irs527:
+        from .load_527 import load_527
+        load_527(g, a.irs527)
+        meta["irs527"] = "yes"
+    if a.fiscal:
+        from .load_fiscal import load_fiscal
+        load_fiscal(g, a.fiscal)
+        meta["fiscal"] = "yes"
+    if a.local:
+        from .load_local import load_local
+        load_local(g, a.local)
+        meta["local"] = "yes"
     if a.as_of:
         meta["calaccess_export"] = a.as_of
     print("writing graph ...")
