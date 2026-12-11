@@ -17,12 +17,14 @@ Tables written:
   pac    committee -> candidate contributions and independent expenditures (pas2) that involve
          a California candidate or a California-based committee
 """
+import datetime
 import os
 import sys
 
 import duckdb
 
-CYCLES = (2020, 2022, 2024, 2026)
+# two-year cycles from 2020 through the one under way (2028 from January 2027); missing files are skipped
+CYCLES = tuple(range(2020, (datetime.date.today().year + 1) // 2 * 2 + 1, 2))
 CONDUITS = ("C00401224", "C00694323")  # ActBlue, WinRed: money passes through to the earmarked committee
 GIFT_TYPES = ("10", "11", "15", "15C", "15E", "30", "31", "32", "30E", "31E", "32E")
 PAC_TYPES = ("24K", "24E", "24A", "24C", "24Z", "24F", "24N")

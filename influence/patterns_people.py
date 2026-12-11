@@ -53,7 +53,7 @@ TOP = 40
 RARE = 3                       # at most this many people in the graph share the first and last name
 NOTABLE = 100                  # gifts from the later firm or employer that move a row up the list
 SLACK = 30                     # days: a staff record this soon after a registration date is the overlap of a job change
-TODAY = dt.date(2026, 12, 10)
+TODAY = dt.date.today()
 EARLIEST = dt.date(2014, 1, 1)
 
 SUFFIXES = {"JR", "SR", "II", "III", "IV", "V", "ESQ", "PHD", "MD", "JD", "CPA", "RN", "DDS", "MPH", "MBA", "EDD"}

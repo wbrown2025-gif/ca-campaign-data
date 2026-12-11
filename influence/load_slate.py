@@ -33,6 +33,7 @@ from datetime import date
 import duckdb
 
 from .load_calaccess import giver_words
+from .normalize import LAST_YEAR
 
 S = "calaccess:slate"
 PLACEMENT = "Slate mailer placement"
@@ -49,7 +50,7 @@ def mdy(d):
 
 
 def ok_date(d):
-    return d if d and 2000 <= d.year <= 2027 else None
+    return d if d and 2000 <= d.year <= LAST_YEAR else None
 
 
 def base_name(name, agent):

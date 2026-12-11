@@ -129,8 +129,9 @@ SOURCES = {
 # counties, and special or off-cycle elections known to have carried local contests.
 STATEWIDE = ("2010-06-08", "2010-11-02", "2012-06-05", "2012-11-06", "2014-06-03", "2014-11-04", "2016-06-07",
              "2016-11-08", "2018-06-05", "2018-11-06", "2020-03-03", "2020-11-03", "2022-06-07", "2022-11-08",
-             "2024-03-05", "2024-11-05", "2025-11-04", "2026-06-02", "2026-11-03")
-ODD_NOVEMBER = ("2011-11-08", "2013-11-05", "2015-11-03", "2017-11-07", "2019-11-05", "2021-11-02", "2023-11-07")
+             "2024-03-05", "2024-11-05", "2025-11-04", "2026-06-02", "2026-11-03", "2028-03-07", "2028-11-07")
+ODD_NOVEMBER = ("2011-11-08", "2013-11-05", "2015-11-03", "2017-11-07", "2019-11-05", "2021-11-02", "2023-11-07",
+                "2027-11-02")
 EXTRA_ELECTIONS = {"oak": ("2025-04-15",),
                    "lb": ("2010-04-13", "2012-04-10", "2014-04-08", "2016-04-12", "2018-04-10")}
 
@@ -891,7 +892,7 @@ def _case(col, mapping):
 
 
 # ---------------------------------------------------------------- downloading
-def fetch(raw, only=None, years=range(2014, 2027), netfile=False, pause=3.0, log=print):
+def fetch(raw, only=None, years=range(2014, datetime.date.today().year + 1), netfile=False, pause=3.0, log=print):
     """Download what each jurisdiction publishes in bulk: one file at a time, a pause before each request, and
     files already on disk kept (delete one to fetch it again). NetFile exports are tried only with netfile=True
     (see NETFILE_AID). Needs the hosts in SOURCES to be reachable."""
@@ -969,7 +970,7 @@ def main(argv=None):
             print(f"{name:20} {code:10} {SOURCES[code]}" + (f"\n{'':32}{NETFILE_PORTAL.format(aid=aid)}" if aid else ""))
         return
     if a and a[0] == "fetch":
-        y = opt("--years", "2014-2026").split("-")
+        y = opt("--years", f"2014-{datetime.date.today().year}").split("-")
         nf = "--netfile" in a
         if nf:
             a.remove("--netfile")

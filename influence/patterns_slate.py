@@ -93,7 +93,7 @@ SIGNALED = {"D": "Democrats", "R": "Republicans", "left": "progressives", "right
             "black": "Black voters", "asian": "Asian American voters", "green": "the environment", "renters": "renters",
             "labor": "labor"}
 STATEWIDE = {"2020-03-03", "2020-11-03", "2021-09-14", "2022-06-07", "2022-11-08", "2024-03-05", "2024-11-05",
-             "2025-11-04", "2026-06-02", "2026-11-03"}
+             "2025-11-04", "2026-06-02", "2026-11-03", "2028-03-07", "2028-11-07"}
 OTHER_PARTY = {"D": "R", "R": "D", "left": "R", "right": "D"}
 PARTY_WORD = {"D": "Democrat", "R": "Republican"}
 PARTY_ADJ = {"D": "Democratic", "R": "Republican"}

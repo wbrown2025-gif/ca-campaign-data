@@ -470,6 +470,7 @@ const receipt=(f,ein)=>{if(!f)return'';f=String(f);const a=(u,t,ti='Open the fil
  let m=f.match(/^fec:(\d+)$/);if(m)return a(`https://docquery.fec.gov/cgi-bin/fecimg/?${m[1]}`,'FEC');
  m=f.match(/^lda:([0-9a-f-]{36})$/);if(m)return a(`https://lda.gov/filings/public/filing/${m[1]}/print/`,'LDA');
  if(/^https:\/\/ethics\.lacity\.(org|gov)\//.test(f))return a(esc(f),'LA Ethics');
+ if(/^https:\/\/apps\.oaklandca\.gov\//.test(f))return a(esc(f),'Oakland PEC','Open the lobbyist report on the Oakland Public Ethics Commission site');
  if(/^f700:/.test(f))return a('https://form700search.fppc.ca.gov/','Form 700','Form 700 statements are searchable on the FPPC site, by the official\'s name');
  if(/^grants:/.test(f))return a('https://data.ca.gov/dataset/california-grants-portal','Grants Portal','California Grants Portal award data (award '+f.slice(7)+')');
  m=f.match(/^usaspending:([0-9a-z-]{30,})$/i);if(m)return a(`https://www.usaspending.gov/recipient/${m[1]}/latest`,'USAspending','The recipient\'s page on USAspending.gov');

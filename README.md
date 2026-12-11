@@ -189,3 +189,39 @@ Not reachable from here: NetFile's public portal (the cities of Sacramento and F
 Orange, Santa Clara and San Diego counties) answers scripts with a Cloudflare check; San Jose, Long Beach and Alameda County publish
 no bulk data; San Diego city filings after April 2021 are in eFile-SD with no bulk export; OakData has no
 Oakland filings for March-December 2025. Federal fiscal 2026 grants are incomplete at USAspending.
+
+### Staying current (Dec 11)
+
+One script fetches the newest filings, restages them, rebuilds the graph and prepares the explorer files:
+
+```
+setsid nohup bash scripts/refresh.sh --out OUT > refresh.log 2>&1 &              # weekly sources, about an hour
+setsid nohup bash scripts/refresh.sh --monthly --out OUT --snapshot DIR > refresh.log 2>&1 &
+python3 scripts/plan_chunks.py OUT/pub WORK     # WORK/chunk0.json ...: one publish call each, shards first
+```
+
+How often each source changes, and what the script does with it:
+
+| Source | Updates | Refresh |
+|---|---|---|
+| CAL-ACCESS full export (campaign money, lobbying, Forms 410/401/498/501) | daily | every run (`scripts/clean_calaccess.py` streams the 34 tables out of the zip) |
+| FPPC behested payments | when the FPPC posts | every run |
+| Legislature bills, votes, analyses | daily during session | every run: the current session and the next one once it starts (December of even years); analyses only for those archives (`stage_analyses --update`) |
+| SF and LA ethics (Socrata), Oakland (OakData) | daily | every run (`scripts/fetch_socrata.py --force`) |
+| IRS 527, Open FI$Cal (new months only), Grants Portal, LDA.gov (last and this year), IRS exempt-org files and 990 workups | monthly | `--monthly` |
+| FEC, USAspending, Form 700, San Diego city | by hand | FEC: `scripts/fec_indiv.sh` per cycle (10-20 GB streamed); USAspending: move `USA_RAW/cache` aside, then fetch with `--years`; Form 700: portal exports need a person; San Diego's open data stops in 2021 |
+
+Each run ends with `REFRESH_OK` and writes `OUT/whatsnew.md` (`python -m influence.whatsnew OLD_GRAPH NEW_GRAPH NEW_OUT
+[OLD_OUT]`): new or grown money ties since the previous build with their filing links, new state and federal
+awards, bill counts per session, the bills drawing the most new lobbying clients and headline leads that are new
+to the pattern lists. Chambers of commerce and the Bollinger firm are left out of it, and lines naming Anthropic
+are labeled. `OUT/audit.txt` is `influence.audit --all` for the past 400 days (ActBlue and WinRed are left out:
+their lines are dropped on purpose and counted at the committee the money was passed to).
+
+`--snapshot DIR` saves the sources that are slow to rebuild (FEC, LDA with its raw pages, IRS 527, FI$Cal, grants,
+USAspending, Form 700 with its exports, the 990 workups) as `DIR/influence-slow-sources.tar.gz`; `--restore DIR`
+unpacks it on a new machine before the run. Everything else is fetched fresh each time.
+
+Years follow the calendar: dates are accepted through next year (`normalize.LAST_YEAR`), FEC cycles run through
+the one under way, and LDA, city and USAspending fetches default to the current year. Election-day lists include
+2027-28 (`load_local`, `stage_cities`, `patterns_slate`, `stage_slate`).

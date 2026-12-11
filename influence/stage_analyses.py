@@ -1,6 +1,7 @@
 """Which side each group took on a bill, from the Legislature's committee and floor analyses.
 
     python -m influence.stage_analyses OUT.duckdb pubinfo_2019.zip pubinfo_2021.zip ...
+    python -m influence.stage_analyses OUT.duckdb --update pubinfo_2027.zip   # replace only that session's rows
 
 The leginfo pubinfo archives carry every bill analysis as a Word file (BILL_ANALYSIS_TBL_*.lob).
 Committee staff list the groups registered in support and in opposition at the end of each
@@ -79,10 +80,12 @@ def positions(ls):
     return pos
 
 
-def stage(out, zips):
+def stage(out, zips, update=False):
+    """update=True keeps what OUT already holds for sessions not in these zips (a refresh reads only the newest)."""
     con = duckdb.connect(out)
-    con.execute("""CREATE OR REPLACE TABLE positions(session INT, kind VARCHAR, num INT, org VARCHAR, position VARCHAR,
-                   sponsor BOOLEAN, analysis_date DATE, committee VARCHAR, analysis_type VARCHAR)""")
+    con.execute(f"""CREATE {'TABLE IF NOT EXISTS' if update else 'OR REPLACE TABLE'} positions(session INT, kind VARCHAR,
+                   num INT, org VARCHAR, position VARCHAR, sponsor BOOLEAN, analysis_date DATE, committee VARCHAR,
+                   analysis_type VARCHAR)""")
     for path in zips:
         z = zipfile.ZipFile(path)
         meta = {}
@@ -93,6 +96,9 @@ def stage(out, zips):
             m = BILL.match(f[1])
             if m:
                 meta[f[10]] = (int(m.group(1)), m.group(2), int(m.group(3)), f[3], f[5], (f[8] or f[7])[:10])
+        if update:
+            for s in sorted({v[0] for v in meta.values()}):
+                con.execute("DELETE FROM positions WHERE session = ?", [s])
         batch, n = [], 0
         for name, (session, kind, num, atype, cmte, adate) in meta.items():
             try:
@@ -113,4 +119,5 @@ def stage(out, zips):
 
 
 if __name__ == "__main__":
-    stage(sys.argv[1], sys.argv[2:])
+    args = [x for x in sys.argv[1:] if x != "--update"]
+    stage(args[0], args[1:], update="--update" in sys.argv[1:])

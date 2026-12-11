@@ -27,7 +27,7 @@ from collections import Counter, defaultdict
 
 import duckdb
 
-from .normalize import clean, org_key, person_key
+from .normalize import LAST_YEAR, clean, org_key, person_key
 
 S = "grants"
 
@@ -118,7 +118,7 @@ def award_date(start, published):
     """Project start when it is a real date in range, else the day the award was published."""
     for d in (start, published):
         s = str(d or "")[:10]
-        if len(s) == 10 and "2000" <= s[:4] <= "2027":
+        if len(s) == 10 and "2000" <= s[:4] <= str(LAST_YEAR):
             return s
     return None
 

@@ -1,6 +1,6 @@
 """Federal lobbying reports (Lobbying Disclosure Act) for California clients, from the LDA.gov API.
 
-    python -m influence.stage_lda fetch RAW_DIR [--years 2020-2026]   # resumable; one JSON line per filing
+    python -m influence.stage_lda fetch RAW_DIR [--years 2020-2026]   # resumable; one JSON line per filing (default 2020 to this year)
     python -m influence.stage_lda stage RAW_DIR lda.duckdb
 
 The API pages 25 filings at a time with no key, so fetching runs one worker per year and
@@ -12,6 +12,7 @@ Tables written:
   lobbyists   who lobbied on each report and any former government job they listed
 Amended reports replace the original for the same registrant, client and quarter.
 """
+import datetime as dt
 import json
 import os
 import sys
@@ -51,6 +52,9 @@ def fetch_year(raw, year):
     state = os.path.join(raw, f"{year}.pages")
     if os.path.exists(state):
         done_pages = {int(x) for x in open(state).read().split()}
+        # filings are paged oldest first, so newer ones fill the last page and add pages after it: fetch the last
+        # page again (stage drops the repeated filings)
+        done_pages.discard(max(done_pages, default=0))
     first = get(f"{API}?client_state=CA&filing_year={year}&page_size=25&ordering=dt_posted")
     pages = (first["count"] + 24) // 25
     with open(out, "a") as f, open(state, "a") as s:
@@ -81,11 +85,15 @@ def stage(raw, out):
     import duckdb
     seen = {}
     lob = []
+    uuids = set()   # a page fetched again on a later run repeats filings
     for fn in sorted(os.listdir(raw)):
         if not fn.endswith(".jsonl"):
             continue
         for line in open(os.path.join(raw, fn)):
             r = json.loads(line)
+            if r.get("filing_uuid") in uuids:
+                continue
+            uuids.add(r.get("filing_uuid"))
             reg, cl = r.get("registrant") or {}, r.get("client") or {}
             acts = r.get("lobbying_activities") or []
             key = (reg.get("id"), cl.get("id"), r.get("filing_year"), r.get("filing_period"))
@@ -138,7 +146,7 @@ def stage(raw, out):
 def main(argv=None):
     a = argv or sys.argv[1:]
     if a[0] == "fetch":
-        years = list(range(2020, 2027))
+        years = list(range(2020, dt.date.today().year + 1))
         if "--years" in a:
             lo, hi = a[a.index("--years") + 1].split("-")
             years = list(range(int(lo), int(hi) + 1))

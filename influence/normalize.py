@@ -6,6 +6,7 @@ first given name and city, because same-name collisions are the main risk.
 """
 import re
 import unicodedata
+from datetime import date
 
 ORG_SUFFIXES = {
     "INC", "INCORPORATED", "LLC", "LLP", "LP", "LTD", "CORP", "CORPORATION",
@@ -97,6 +98,10 @@ def employer_key(name):
     return None if k in JUNK_EMPLOYERS or len(k) < 3 else k
 
 
+# Latest year a date may carry: next year, for registrations that start the coming session (January 1).
+LAST_YEAR = date.today().year + 1
+
+
 def clean_date(d):
     """Return ISO date or None. Filings contain typos such as year 1015 or 5206."""
     if not d or len(d) < 10:
@@ -105,7 +110,7 @@ def clean_date(d):
         y = int(d[:4])
     except ValueError:
         return None
-    return d[:10] if 2000 <= y <= 2027 else None
+    return d[:10] if 2000 <= y <= LAST_YEAR else None
 
 
 EXPENSE_CODES = {

@@ -9,7 +9,7 @@ from collections import Counter, defaultdict
 
 import duckdb
 
-from .normalize import clean, employer_key, first_name, org_key, person_key
+from .normalize import clean, clean_date, employer_key, first_name, org_key, person_key
 
 S = "calaccess"
 ORG_CODES = {"COM", "OTH", "PTY", "SCC", "RCP"}
@@ -388,8 +388,12 @@ def bills_in(text):
 
 
 def session_of(date):
-    """Two-year legislative session that contains an ISO date: '2025-04-01' -> 2025."""
-    y = int(date[:4])
+    """Two-year legislative session that contains an ISO date: '2025-04-01' -> 2025. None for a typo'd year
+    (reports dated 3107 or 2103 had made bills in sessions that do not exist)."""
+    d = clean_date(date)
+    if not d:
+        return None
+    y = int(d[:4])
     return y if y % 2 else y - 1
 
 
@@ -450,10 +454,18 @@ def load_lobbying(g, con, filers, fid_of, committee, officials, log):
                 g.merge(other, e)
         return e
 
-    # Registrations: who is a firm, employer, lobbyist
-    for fid, form, ecd, last, first, firm_name, city in rows(con, 
-            "SELECT filer_id, form, entity_cd, last, first, firm_name, city FROM lreg ORDER BY rpt_date"):
+    # Registrations: who is a firm, employer, lobbyist. A firm files each client's authorization (Form 602) under
+    # its own filer id, sometimes before its own Form 601 and sometimes with the client's name on it, so a firm's
+    # id only ever takes a firm row's name (Capitol Strategic Advisors had shown up as "TRUECAR, INC.").
+    regs = list(rows(con, "SELECT filer_id, form, entity_cd, last, first, firm_name, city FROM lreg ORDER BY rpt_date"))
+    firm_ids = {r[0] for r in regs if r[0] and (r[1] == "F601" or r[2] == "FRM")}
+    firm_ids |= {fid for fid, f in filers.items() if "FIRM" in (f[5] or "")}
+    for fid, form, ecd, last, first, firm_name, city in regs:
         if not fid:
+            continue
+        if fid in firm_ids:
+            if form == "F601" or ecd == "FRM":
+                firm(fid, last)
             continue
         if form == "F601" or ecd == "FRM":
             firm(fid, last)
@@ -509,8 +521,8 @@ def load_lobbying(g, con, filers, fid_of, committee, officials, log):
         else:                 # employer's report: payments to each firm; amounts duplicate F625, keep only bills
             cl = by_filer(fid)
             fr = None
-        if act and thru:
-            s = session_of(thru)
+        s = session_of(thru) if act else None
+        if s:
             for kind, num in set(bills_in(act)):
                 b = bill_entity(g, s, kind, num)
                 g.edge(cl, b, "lobbied", None, thru, cover, f"via {g.name_of(fr)}" if fr else None, L, filing)
@@ -519,8 +531,8 @@ def load_lobbying(g, con, filers, fid_of, committee, officials, log):
         n += 1
     for filing, fid, form, thru, act in rows(con, 
             "SELECT filing_id, filer_id, form, CAST(thru_date AS VARCHAR), activity FROM lcvr WHERE activity IS NOT NULL AND form='F635'"):
-        if thru:
-            s = session_of(thru)
+        s = session_of(thru)
+        if s:
             for kind, num in set(bills_in(act)):
                 g.edge(by_filer(fid), bill_entity(g, s, kind, num), "lobbied", None, thru, form, "in-house report", L, filing)
     log(f"  lobbying payments: {n:,}")
