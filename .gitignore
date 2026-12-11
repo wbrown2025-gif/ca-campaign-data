@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+build/
+campaigns.db
+graph.db
+raw/
+stage.duckdb
+bills.duckdb
+*.duckdb.wal

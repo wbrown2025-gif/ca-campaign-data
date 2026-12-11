@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bollinger influence map</title>
+<meta name="claude:search" content="An interactive map of one California lobbying firm and everything public filings tie to it: clients, fees, bills, officials, campaign money, behested payments and gifts. Click any dot to see its links and the filing receipts, search by name, or trace the shortest chain between two names. Styled like a survey map with a legend panel beside a network drawing.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: an investigations desk briefing, dense and exact
+   IDEA a survey map of influence: the network is the terrain, the panel is the map legend
+   PICTURE the force-drawn network of the firm, its clients, bills, officials and money, clickable
+   COLOUR land #fbfbf2 ground, sea #bfe3ee header, ink #13242e, contour brown for money, route magenta for lobbying
+   TYPE Overpass 800 for titles and figures, Overpass for text
+   LAYOUT header band with finding and figures; legend panel left of the map; tables below. Phone: stacked */
+:root{color-scheme:light dark;--bg:light-dark(#fbfbf2,#0d1c24);--sea:light-dark(#bfe3ee,#12303d);--ink:light-dark(#13242e,#e6eef0);--mute:light-dark(#53646c,#9db0b7);--rule:light-dark(#d9dccd,#25414d);--panel:light-dark(#ffffff,#10252f);--money:light-dark(#a8551b,#e08a4a);--lob:light-dark(#d6127e,#ff5fae);--cmte:light-dark(#1f6f9a,#5fb6e6);--org:light-dark(#5b6b73,#9fb0b8);--bill:light-dark(#6b48a8,#b49cf0);--off:light-dark(#a8551b,#e08a4a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Overpass,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-weight:800;line-height:1.08;letter-spacing:-.02em;margin:0}
+h1{font-size:clamp(32px,4.6vw,50px);text-wrap:balance}
+h2{font-size:clamp(24px,2.6vw,32px);margin-bottom:8px;text-wrap:balance}
+h3{font-size:18px;margin:18px 0 6px}
+a{color:inherit}
+.band{padding:clamp(24px,3.4vw,52px) max(4vw,16px)}
+.wrap{max-width:1360px;margin:0 auto}
+header{background:var(--sea)}
+header.band{padding-block:clamp(20px,2.6vw,40px)}
+.lede{max-width:70ch;margin:12px 0 0;font-size:17px}
+.hd{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:20px 48px;align-items:end}
+.figs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px 24px}
+@media(max-width:1000px){.hd{grid-template-columns:minmax(0,1fr)}.figs{grid-template-columns:repeat(auto-fit,minmax(9em,1fr))}}
+.fig1 b{display:block;font-size:clamp(26px,3vw,36px);font-weight:800;line-height:1.1;white-space:nowrap}
+.fig1 span{font-size:14px;color:var(--mute)}
+.map{display:grid;grid-template-columns:320px minmax(0,1fr);gap:0;border-block:1px solid var(--rule)}
+.legend{padding:18px 16px;border-right:1px solid var(--rule);background:var(--panel);display:flex;flex-direction:column;gap:16px;max-height:760px;overflow:auto}
+.legend label{font-size:14px;color:var(--mute);display:block;margin-bottom:4px}
+input[type=search]{width:100%;font:16px Overpass,sans-serif;padding:10px 12px;border:1px solid var(--rule);border-radius:6px;background:var(--bg);color:var(--ink);min-height:44px}
+input:focus-visible,button:focus-visible{outline:3px solid var(--lob);outline-offset:2px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{display:inline-flex;align-items:center;gap:6px;font:14px Overpass,sans-serif;border:1px solid var(--rule);background:var(--bg);color:var(--ink);border-radius:20px;padding:6px 10px;min-height:36px;cursor:pointer}
+.chip[aria-pressed=false]{opacity:.45}
+.dot{width:10px;height:10px;border-radius:50%;flex:none}
+button.act{font:600 15px Overpass,sans-serif;background:var(--ink);color:var(--bg);border:0;border-radius:6px;padding:10px 14px;min-height:44px;cursor:pointer}
+button.lnk{font:14px Overpass,sans-serif;background:none;border:0;color:var(--lob);cursor:pointer;padding:2px 0;text-align:left}
+.stage{position:relative;min-height:min(680px,78svh);background:var(--bg)}
+.stage canvas{position:absolute;inset:0;width:100%;height:100%;cursor:grab}
+.hint{position:absolute;left:14px;bottom:12px;font-size:13px;color:var(--mute);background:color-mix(in srgb,var(--bg) 85%,transparent);padding:4px 8px;border-radius:4px}
+.zoom{position:absolute;right:12px;top:12px;display:flex;gap:6px}
+.zoom button{width:44px;height:44px;font:800 20px Overpass;border:1px solid var(--rule);background:var(--panel);color:var(--ink);border-radius:6px;cursor:pointer}
+#status{position:absolute;inset:0;display:grid;place-items:center;font-size:16px;color:var(--mute)}
+.det h3{margin:0 0 2px;font-size:20px}
+.det .k{font-size:14px;color:var(--mute)}
+.grp{margin-top:10px}
+.grp b{font-size:14px}
+.row{font-size:14px;padding:5px 0;border-top:1px solid var(--rule)}
+.row .amt{float:right;font-weight:600;white-space:nowrap;margin-left:8px}
+.rc{font-size:13px;color:var(--mute)}
+.leads{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,30em),1fr));gap:18px 40px;margin-top:14px}
+.leads p{margin:0}
+.leads strong{display:block;font-size:18px;line-height:1.25;margin-bottom:4px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--rule);vertical-align:top}
+th{font-weight:600;color:var(--mute);font-size:14px}
+td.n,th.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+tr.click{cursor:pointer}tr.click:hover{background:var(--panel)}
+.toc{display:flex;gap:18px;flex-wrap:nowrap;overflow-x:auto;padding:12px max(4vw,16px);border-bottom:1px solid var(--rule);font-size:15px;position:sticky;top:0;background:var(--bg);z-index:2}
+.toc a{flex:none;text-decoration:none;font-weight:600}
+.note{font-size:14px;color:var(--mute);max-width:80ch}
+section{border-bottom:1px solid var(--rule)}
+footer{font-size:14px;color:var(--mute)}
+@media(max-width:900px){.map{grid-template-columns:minmax(0,1fr)}.legend{border-right:0;border-bottom:1px solid var(--rule);max-height:none}.stage{min-height:520px;order:-1}}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--rule)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:2px 0;text-align:right}.stack td::before{content:attr(data-l);color:var(--mute);text-align:left}.toc{position:static}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="band"><div class="wrap hd"><div>
+<h1>Chris Bollinger's map: 39 clients, and the money and bills around them</h1>
+<p class="lede">Every line here comes from a public filing: state campaign and lobbying reports (CAL-ACCESS), behested payment reports (FPPC Form 803), the Legislature's bill and vote records, and IRS 990s. Click any dot for its links and the filing receipts behind them.</p></div>
+<div class="figs" id="figs"></div>
+</div></header>
+
+<div class="map">
+<aside class="legend">
+<div><label for="q">Find a name on the map</label><input type="search" id="q" list="names" placeholder="Comcast, Lori Wilson, AB 942…" autocomplete="off"><datalist id="names"></datalist></div>
+<div><label>Show</label><div class="chips" id="kinds"></div></div>
+<div><label>Links</label><div class="chips" id="ltypes"></div></div>
+<div><label for="pa">Shortest chain between two names</label>
+<input type="search" id="pa" list="names" placeholder="From" autocomplete="off" style="margin-bottom:6px">
+<input type="search" id="pb" list="names" placeholder="To" autocomplete="off" style="margin-bottom:8px">
+<button class="act" id="go" type="button">Trace</button> <button class="lnk" id="clr" type="button">Clear</button>
+<div id="pathout" class="rc" style="margin-top:8px"></div></div>
+<div class="det" id="det"><p class="note">Pick a dot, a search result or a table row to see who it is tied to, how much money moved and the filing ids.</p></div>
+</aside>
+<div class="stage" id="stage"><canvas id="cv" aria-label="Network map of the firm and its ties"></canvas><div id="status">Loading the map…</div>
+<div class="zoom"><button type="button" id="zin" aria-label="Zoom in">+</button><button type="button" id="zout" aria-label="Zoom out">−</button><button type="button" id="zfit" aria-label="Fit">⤢</button></div>
+<div class="hint">Drag to pan, scroll or pinch to zoom, click a dot to focus.</div></div>
+</div>
+
+<nav class="toc scroll"><a href="#leads">What the filings show</a><a href="#clients">Clients</a><a href="#pays">Who pays the firm</a><a href="#rivals">Firms sharing clients</a><a href="#bills">Bills</a><a href="#officials">Officials</a><a href="#money">Clients' political money</a><a href="#behests">Behested payments</a><a href="#gifts">Gifts</a><a href="#method">Method</a></nav>
+
+<section class="band" id="leads"><div class="wrap">
+<h2>What the filings show that a lobbyist might not see from inside</h2>
+<div class="leads" id="leadbox"></div>
+</div></section>
+<section class="band" id="clients"><div class="wrap"><h2>The client book</h2><p class="note">Fees and payments the firm reported from each client since 2019. Some clients file under more than one name; "also files as" lists same-name entities found by name only.</p><div class="scroll"><table class="stack" id="t-clients"></table></div></div></section>
+<section class="band" id="pays"><div class="wrap"><h2>Political committees that pay the firm, and where their money comes from and goes</h2><div id="t-pays"></div></div></section>
+<section class="band" id="rivals"><div class="wrap"><h2>Other lobbying firms the same clients hire</h2><p class="note">Fees each firm reported from clients this firm shares, over all years on file.</p><div class="scroll"><table class="stack" id="t-rivals"></table></div></div></section>
+<section class="band" id="bills"><div class="wrap"><h2>Bills the firm named in its reports, and how crowded each one was</h2><p class="note">"Interests lobbying" counts every client and firm that named the bill in a quarterly report. Reports do not say which side anyone took.</p><div class="scroll"><table class="stack" id="t-bills"></table></div></div></section>
+<section class="band" id="officials"><div class="wrap"><h2>Officials at the center of the firm's work</h2><p class="note">Ranked by bills of the firm's they authored, plus money and behests from its clients. "Raised" covers every committee they control since 2019.</p><div class="scroll"><table class="stack" id="t-off"></table></div></div></section>
+<section class="band" id="money"><div class="wrap"><h2>Where the clients' political money goes</h2><p class="note">Contributions from clients and their same-name committees, rolled up to the candidate when a committee is candidate-controlled. Includes years before or after the client hired the firm.</p><div class="scroll"><table class="stack" id="t-money"></table></div></div></section>
+<section class="band" id="behests"><div class="wrap"><h2>Payments clients made because an official asked</h2><p class="note">FPPC Form 803 behested payments. "During" means the payment fell inside the client's time with the firm.</p><div class="scroll"><table class="stack" id="t-beh"></table></div></div></section>
+<section class="band" id="gifts"><div class="wrap"><h2>Gifts, meals and trips reported for officials and staff</h2><div class="scroll"><table class="stack" id="t-gifts"></table></div></div></section>
+<section class="band" id="method"><div class="wrap"><h2>How this was built</h2>
+<ul class="note">
+<li>Campaign money: the Secretary of State's full CAL-ACCESS export, filings from 2019 on, latest amendment only. Contributions are counted once, from the recipient's report. Late 24-hour reports are added when no regular report contains the gift. Each committee's itemized lines were checked against the totals on its own summary page.</li>
+<li>Lobbying: firm, lobbyist and client registrations, quarterly fee reports, bills named in activity descriptions, gifts and activity expenses, and lobbyists' own contributions, from 2015 on.</li>
+<li>Behested payments: FPPC Form 803 statewide file. Bills, authors and floor votes: leginfo, sessions 2019-20 to 2025-26. Nonprofits: IRS 990 e-file data for organizations near the firm.</li>
+<li>People are matched on last name, first name (nicknames folded) and city; organizations on normalized name. Same-name matches are flagged as such and should be checked before quoting.</li>
+<li>The map shows the neighborhood around the firm. The full database (about 1.1 million people and organizations, 9 million filing lines) is queried with the command-line tools in the ca-campaign-data repository.</li>
+</ul>
+<p class="note" id="asof"></p></div></section>
+<footer class="band"><div class="wrap">Receipts link to the filing on cal-access.sos.ca.gov where a filing id exists.</div></footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const usd=x=>x==null?'':'$'+Math.round(x).toLocaleString('en-US');
+const SMALL=new Set(['of','and','for','the','to','in','on','at','by','a','an','or','obo']);const KEEP=/^(LLC|LLP|PAC|II|III|IV|CA|USA|AB|SB|ACA|SCA|IE|LGBT|SEIU|IBEW|PG&E|AT&T|NBC|ETP|CTA|CFT|PIMA|ACT|P3|YIMBY|VIMBY|AFL-CIO|UFCW|CREPAC|PORAC|WIP)$/;
+const tc=t=>{t=String(t??'');if(t!==t.toUpperCase()||!/[A-Z]/.test(t))return t;return t.toLowerCase().split(/(\s+|-|\/|\()/).map((w,i)=>{const u=w.toUpperCase();if(KEEP.test(u.replace(/[(),.;:]/g,'')))return u;if(i>0&&SMALL.has(w))return w;return w.charAt(0).toUpperCase()+w.slice(1)}).join('')};
+const nm=t=>{t=tc(t).replace(/\s+(and its|and it's|and affiliated|including|, including|on behalf of|obo)\b.*$/i,'').replace(/[,;]\s*$/,'');return t.length>60?t.slice(0,58)+'…':t};
+const short=x=>x==null?'':x>=1e6?'$'+(x/1e6).toFixed(x>=1e7?0:1)+'M':x>=1e3?'$'+Math.round(x/1e3)+'K':'$'+Math.round(x);
+const KINDS={firm:['Lobbying firms','--lob'],person:['People','--ink'],candidate:['Candidates','--off'],official:['Officials and staff','--off'],committee:['Committees','--cmte'],org:['Companies and groups','--org'],bill:['Bills','--bill'],measure:['Ballot measures','--bill']};
+const LT={money:['Money',['gave','paid','behested','requested','behest_payer','grant','ie_support','ie_oppose'],'--money'],lobby:['Lobbying',['hired','employs','lobbied'],'--lob'],gift:['Gifts',['gift'],'--lob'],law:['Authored, controls',['authored','controls','related'],'--bill']};
+const VERB={gave:['gave to','received from'],paid:['paid','was paid by'],ie_support:['spent to support','was supported by spending from'],ie_oppose:['spent to oppose','was opposed by spending from'],controls:['controls','is controlled by'],employs:['employs','works for'],hired:['hired','was hired by'],lobbied:['lobbied on','was lobbied by'],gift:['paid gifts or meals for','received gifts or meals from'],behested:['paid, at an official\'s request,','received a behested payment from'],requested:['asked for a payment to','received a payment requested by'],behest_payer:['made a payment requested by','requested a payment from'],authored:['authored','was authored by'],grant:['made a grant to','received a grant from'],related:['is related to','is related to']};
+const probe=document.createElement('i');probe.style.display='none';document.body.appendChild(probe);
+const rc=v=>{probe.style.color=`var(${v})`;return getComputedStyle(probe).color||'#888'};
+let col={};const readCols=()=>{for(const k in KINDS)col[k]=rc(KINDS[k][1]);for(const k in LT)col['l_'+k]=rc(LT[k][2]);col.ink=rc('--ink');col.bg=rc('--bg')};
+const groupOf={};for(const g in LT)for(const t of LT[g][1])groupOf[t]=g;
+let D,B,byId=new Map(),adj=new Map(),showK=new Set(Object.keys(KINDS)),showL=new Set(Object.keys(LT)),focus=null,hl=null,path=null,tf=d3.zoomIdentity;
+const cv=$('#cv'),ctx=cv.getContext('2d');let W=0,H=0,dpr=1;
+function size(){const r=$('#stage').getBoundingClientRect();W=r.width;H=r.height;dpr=window.devicePixelRatio||1;cv.width=W*dpr;cv.height=H*dpr;draw()}
+function visN(n){return showK.has(n.k)}
+function visL(l){return showL.has(groupOf[l.y]||'money')&&visN(l.source)&&visN(l.target)}
+function draw(){if(!D)return;readCols();ctx.setTransform(dpr,0,0,dpr,0,0);ctx.clearRect(0,0,W,H);ctx.save();ctx.translate(tf.x,tf.y);ctx.scale(tf.k,tf.k);
+ const on=hl;ctx.lineWidth=.6/tf.k;
+ for(const l of D.links){if(!visL(l))continue;const lit=on&&(on.has(l.source.id)&&on.has(l.target.id))&&(!focus||l.source.id===focus||l.target.id===focus||path);if(on&&!lit){ctx.globalAlpha=.03}else ctx.globalAlpha=on?.75:(l.y==='lobbied'?.05:.16);ctx.strokeStyle=col['l_'+(groupOf[l.y]||'money')];ctx.lineWidth=(lit?1.6:.6)/tf.k;ctx.beginPath();ctx.moveTo(l.source.x,l.source.y);ctx.lineTo(l.target.x,l.target.y);ctx.stroke()}
+ ctx.globalAlpha=1;
+ for(const n of D.nodes){if(!visN(n))continue;ctx.globalAlpha=on&&!on.has(n.id)?.15:1;ctx.fillStyle=col[n.k]||'#888';ctx.beginPath();ctx.arc(n.x,n.y,n.r,0,7);ctx.fill();if(n.id===focus||n.id===D.firm||n.id===D.person){ctx.lineWidth=2/tf.k;ctx.strokeStyle=col.ink;ctx.stroke()}}
+ ctx.globalAlpha=1;ctx.font=`${13/tf.k}px Overpass, sans-serif`;ctx.lineJoin='round';
+ const lab=D.nodes.filter(n=>visN(n)&&(on?on.has(n.id):n.r*tf.k>7.5)).sort((a,b)=>b.r-a.r).slice(0,on?36:40);
+ const pin=[D.firm,D.person,focus].map(i=>byId.get(i)).filter(n=>n&&visN(n));const order=[...pin,...lab.filter(n=>!pin.includes(n))];const boxes=[];
+ for(const n of order){const t=n.n.length>38?n.n.slice(0,36)+'…':n.n;const w=ctx.measureText(t).width,h=14/tf.k,x=n.x+n.r+3/tf.k,y=n.y+4/tf.k;if(boxes.some(b=>x<b[2]&&x+w>b[0]&&y-h<b[3]&&y>b[1]))continue;boxes.push([x,y-h,x+w,y+2/tf.k]);ctx.lineWidth=4/tf.k;ctx.strokeStyle=col.bg;ctx.strokeText(t,x,y);ctx.fillStyle=col.ink;ctx.fillText(t,x,y)}
+ ctx.restore()}
+function neighbors(id){const s=new Set([id]);for(const l of adj.get(id)||[])if(visL(l)){s.add(l.source.id);s.add(l.target.id)}return s}
+function select(id,center=true){const n=byId.get(id);if(!n)return;focus=id;path=null;hl=neighbors(id);detail(n);if(center){const k=Math.max(tf.k,1.4);tf=d3.zoomIdentity.translate(W/2-n.x*k,H/2-n.y*k).scale(k);d3.select(cv).call(zoom.transform,tf)}draw()}
+function rec(r){return (r||[]).filter(f=>/^\d+$/.test(f)).slice(0,4).map(f=>`<a href="https://cal-access.sos.ca.gov/PDFGen/pdfgen.prg?filingid=${esc(f)}&amendid=0">${esc(f)}</a>`).join(' ')}
+function detail(n){const ls=[...(adj.get(n.id)||[])].sort((a,b)=>Math.abs(b.a||0)-Math.abs(a.a||0));const groups={};
+ for(const l of ls){const out=l.source.id===n.id,o=out?l.target:l.source,v=(VERB[l.y]||[l.y,l.y])[out?0:1];(groups[v]=groups[v]||[]).push({l,o})}
+ let h=`<h3>${esc(n.n)}</h3><div class="k">${esc(KINDS[n.k]?.[0]||n.k)}${n.d?' · '+esc(n.d):''}${n.c?' · '+esc(n.c):''}${n.x?' · id '+esc(n.x):''}</div><div class="rc">On the map as: ${esc(n.w)}</div>`;
+ for(const v in groups){const g=groups[v];h+=`<div class="grp"><b>${esc(v[0].toUpperCase()+v.slice(1))} (${g.length})</b>`;for(const {l,o} of g.slice(0,12)){h+=`<div class="row"><span class="amt">${l.a?esc(usd(l.a)):''}</span><button class="lnk" data-id="${o.id}">${esc(o.n)}</button><div class="rc">${l.n} filing${l.n>1?'s':''}${l.f0?' · '+esc(l.f0)+(l.f1&&l.f1!==l.f0?' to '+esc(l.f1):''):''}${l.r&&l.r.length?' · '+rec(l.r):''}</div></div>`}if(g.length>12)h+=`<div class="rc">and ${g.length-12} more</div>`;h+='</div>'}
+ if(D.bills[n.id]){const b=D.bills[n.id];h+=`<div class="grp"><b>Bill record</b><div class="row">${b.lobbied} interests named it in lobbying reports · authors: ${esc(b.authors.join(', ')||'n/a')} · floor votes ${b.yes} yes, ${b.no} no</div></div>`}
+ $('#det').innerHTML=h}
+$('#det').addEventListener('click',e=>{const b=e.target.closest('[data-id]');if(b)select(+b.dataset.id)});
+function bfs(a,b){const prev=new Map([[a,null]]),q=[a];while(q.length){const x=q.shift();if(x===b)break;for(const l of adj.get(x)||[]){if(!visL(l)||l.y==='lobbied')continue;const y=l.source.id===x?l.target.id:l.source.id;if(!prev.has(y)){prev.set(y,x);q.push(y)}}}if(!prev.has(b))return null;const p=[];for(let x=b;x!=null;x=prev.get(x))p.push(x);return p.reverse()}
+const nameIdx=new Map();const find=s=>{s=(s||'').trim().toLowerCase();if(!s)return null;if(nameIdx.has(s))return nameIdx.get(s);for(const n of D.nodes)if(n.n.toLowerCase().includes(s))return n.id;return null};
+$('#go').addEventListener('click',()=>{const a=find($('#pa').value),b=find($('#pb').value);if(a==null||b==null){$('#pathout').textContent='Pick two names from the list.';return}const p=bfs(a,b);if(!p){$('#pathout').textContent='No chain on this map with the links shown.';return}path=p;focus=null;hl=new Set(p);
+ $('#pathout').innerHTML=p.map((id,i)=>{let s=`<button class="lnk" data-p="${id}">${esc(byId.get(id).n)}</button>`;if(i<p.length-1){const l=[...adj.get(id)].find(l=>(l.source.id===p[i+1]||l.target.id===p[i+1]));const out=l.source.id===id;s+=`<div>${esc((VERB[l.y]||[l.y,l.y])[out?0:1])} ${l.a?esc(usd(l.a)):''}</div>`}return s}).join('');draw()});
+$('#pathout').addEventListener('click',e=>{const b=e.target.closest('[data-p]');if(b)select(+b.dataset.p)});
+$('#clr').addEventListener('click',()=>{path=null;focus=null;hl=null;$('#pathout').textContent='';draw()});
+$('#q').addEventListener('change',()=>{const id=find($('#q').value);if(id!=null)select(id)});
+const zoom=d3.zoom().scaleExtent([.15,8]).on('zoom',e=>{tf=e.transform;draw()});
+d3.select(cv).call(zoom).on('click',e=>{const [mx,my]=d3.pointer(e);const x=(mx-tf.x)/tf.k,y=(my-tf.y)/tf.k;let best=null,bd=1e9;for(const n of D.nodes){if(!visN(n))continue;const d=(n.x-x)**2+(n.y-y)**2;if(d<bd&&d<(n.r+6/tf.k)**2){bd=d;best=n}}if(best)select(best.id,false);else{focus=null;hl=path?hl:null;draw()}});
+$('#zin').onclick=()=>d3.select(cv).transition().call(zoom.scaleBy,1.4);$('#zout').onclick=()=>d3.select(cv).transition().call(zoom.scaleBy,1/1.4);$('#zfit').onclick=fit;
+function fit(){const xs=D.nodes.map(n=>n.x),ys=D.nodes.map(n=>n.y);const x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);const k=Math.min(W/(x1-x0+80),H/(y1-y0+80));tf=d3.zoomIdentity.translate(W/2-k*(x0+x1)/2,H/2-k*(y0+y1)/2).scale(k);d3.select(cv).call(zoom.transform,tf)}
+function chips(){$('#kinds').innerHTML=Object.entries(KINDS).filter(([k])=>D.nodes.some(n=>n.k===k)).map(([k,v])=>`<button class="chip" type="button" data-k="${k}" aria-pressed="true"><span class="dot" style="background:var(${v[1]})"></span>${v[0]}</button>`).join('');
+ $('#ltypes').innerHTML=Object.entries(LT).map(([k,v])=>`<button class="chip" type="button" data-l="${k}" aria-pressed="true"><span class="dot" style="background:var(${v[2]})"></span>${v[0]}</button>`).join('');
+ $('#kinds').onclick=e=>{const b=e.target.closest('[data-k]');if(!b)return;const k=b.dataset.k;showK.has(k)?showK.delete(k):showK.add(k);b.setAttribute('aria-pressed',showK.has(k));if(focus)hl=neighbors(focus);draw()};
+ $('#ltypes').onclick=e=>{const b=e.target.closest('[data-l]');if(!b)return;const k=b.dataset.l;showL.has(k)?showL.delete(k):showL.add(k);b.setAttribute('aria-pressed',showL.has(k));if(focus)hl=neighbors(focus);draw()}}
+const row=(cells,id)=>`<tr${id!=null?` class="click" data-id="${id}"`:''}>${cells.map(c=>`<td${c&&c.n?' class="n"':''}>${c&&c.n?esc(c.v):esc(c)}</td>`).join('')}</tr>`;
+const head=hs=>`<thead><tr>${hs.map(h=>h.startsWith('#')?`<th class="n">${esc(h.slice(1))}</th>`:`<th>${esc(h)}</th>`).join('')}</tr></thead>`;
+const N=v=>({n:1,v});
+function tables(){
+ $('#t-clients').innerHTML=head(['Client','#Fees reported','Active','What they lobby on','Also files as'])+'<tbody>'+B.clients.map(c=>row([tc(c.name),N(usd(c.fees)),`${c.first||''} to ${c.last||''}`,(c.issues[0]||'').slice(0,140),c.family.slice(0,3).map(tc).join('; ')],c.id)).join('')+'</tbody>';
+ $('#t-pays').innerHTML=B.committees_paying.map(c=>`<h3>${esc(tc(c.name))}</h3><p>Paid the firm <b>${esc(usd(c.total))}</b> over ${c.n} payments, ${esc(c.first)} to ${esc(c.last)}.</p><div class="leads"><div><b>Its biggest donors</b><div class="scroll"><table>${c.their_donors.slice(0,10).map(r=>row([tc(r.name),N(usd(r.total))],r.other)).join('')}</table></div></div><div><b>Where its money went</b><div class="scroll"><table>${c.their_recipients.slice(0,10).map(r=>row([tc(r.name),N(usd(r.total))],r.id)).join('')}</table></div></div></div>`).join('');
+ $('#t-rivals').innerHTML=head(['Firm','Shared clients','#Fees from them','Period'])+'<tbody>'+B.other_firms.slice(0,25).map(r=>row([tc(r.firm),[...new Set(r.clients.split(','))].slice(0,3).map(nm).join('; ').slice(0,150),N(usd(r.total)),`${r.first||''} to ${r.last||''}`],r.id)).join('')+'</tbody>';
+ const bl=[...B.bills].sort((a,b)=>(b.name.includes('2025-26')-a.name.includes('2025-26'))||(D.bills[b.id]?.lobbied||0)-(D.bills[a.id]?.lobbied||0));
+ $('#t-bills').innerHTML=head(['Bill','Status','For which client','#Interests lobbying','Author'])+'<tbody>'+bl.slice(0,70).map(b=>{const x=D.bills[b.id]||{};return row([b.name.slice(0,110),(b.detail||'').split(' | ')[0],(b.clients||'').split(',').slice(0,2).map(nm).join('; ').slice(0,90),N(x.lobbied??''),(x.authors||[]).join(', ')],b.id)}).join('')+'</tbody>';
+ $('#t-off').innerHTML=head(['Official','#Firm bills authored','#Raised','#From these clients','#Gifts received','#Behested at their request'])+'<tbody>'+B.officials.map(o=>row([o.name,N(o.authored),N(usd(o.raised)),N(usd(o.from_clients)),N(usd(o.gifts)),N(usd(o.behested))],o.id)).join('')+'</tbody>';
+ $('#t-money').innerHTML=head(['Recipient','Detail','#Total','Period'])+'<tbody>'+B.client_giving.map(r=>row([tc(r.name),r.detail||'',N(usd(r.total)),`${r.first||''} to ${r.last||''}`],r.id)).join('')+'</tbody>';
+ $('#t-beh').innerHTML=head(['Paid by','Requested by','#Amount','Date','Paid to','During'])+'<tbody>'+B.client_behests.map(r=>row([nm(r.via),r.name,N(usd(r.amount)),r.date||'',(r.note||'').replace(/^paid to /,''),r.during?'yes':''],r.id)).join('')+'</tbody>';
+ $('#t-gifts').innerHTML=head(['Paid by','For','#Amount','Date','What'])+'<tbody>'+B.client_gifts.map(r=>row([nm(r.via),`${r.name}${r.detail?' ('+r.detail+')':''}`,N(usd(r.amount)),r.date||'',(r.note||'').slice(0,90)],r.id)).join('')+'</tbody>';
+ document.querySelectorAll('table').forEach(t=>t.addEventListener('click',e=>{const r=e.target.closest('tr[data-id]');if(r&&byId.has(+r.dataset.id)){select(+r.dataset.id);$('#stage').scrollIntoView({behavior:'smooth',block:'center'})}}))}
+function leads(){
+ const pays=B.committees_paying.reduce((s,c)=>s+c.total,0),during=B.client_behests.filter(r=>r.during);
+ const rec=B.bills.filter(b=>b.name.includes('2025-26')&&b.n>=3).map(b=>({b,x:D.bills[b.id]||{}})).sort((a,b)=>(b.x.lobbied||0)-(a.x.lobbied||0));
+ const big=rec[0],topf=B.other_firms[0],gv=B.client_giving[0],c0=B.committees_paying[0];
+ const cand=B.client_giving.filter(r=>r.detail&&/Assembly|Senate|Governor|Equalization/.test(r.detail)).slice(0,3);
+ const L=[
+  [`Two CalAsian Chamber PACs paid the firm ${usd(pays)} since 2024.`,c0?`The larger one is funded mainly by ${c0.their_donors.slice(0,4).map(r=>nm(r.name)).filter((v,i,a)=>a.indexOf(v)===i).slice(0,3).join(', ')}, and its money went to ${c0.their_recipients.slice(0,3).map(r=>nm(r.name)+' ('+short(r.total)+')').join(', ')}.`:''],
+  [`Clients paid ${usd(B.behest_during_total)} in ${B.behest_during_n} behested payments while working with the firm.`,`Those are charity and caucus checks written because an official asked. The biggest: `+during.slice(0,3).map(r=>`${nm(r.via)}, ${short(r.amount)} to ${r.note.replace(/^paid to /,'')} at ${r.name}'s request (${r.date})`).join('; ')+`. Across all years these clients made ${short(B.behest_all_total)} in behested payments.`],
+  big?[`${big.x.lobbied} interests lobbied ${big.b.name.split(':')[0]}, one of the firm's bills this session.`,`${big.b.name.split(': ').slice(1).join(': ')} The firm reported it ${big.b.n} times for ${(big.b.clients||'').split(',').map(nm).join('; ')}. Across its ${rec.length} most-reported bills this session, the typical bill drew ${Math.round(rec.map(r=>r.x.lobbied||0).sort((a,b)=>a-b)[Math.floor(rec.length/2)]||0)} lobbying interests.`]:null,
+  topf?[`The same clients also pay ${B.other_firms.length} other lobbying firms.`,`The largest is ${tc(topf.firm)}: ${short(topf.total)} from clients the two firms share (${[...new Set(topf.clients.split(','))].map(nm).filter((v,i,a)=>a.indexOf(v)===i).slice(0,2).join('; ')}).`]:null,
+  [`Clients and their committees gave ${short(B.client_giving_total)} to campaigns and committees since 2019.`,`The biggest single destination is ${tc(gv?.name)} (${short(gv?.total)}). Among candidates, the top recipients are ${cand.map(r=>r.name+' ('+short(r.total)+')').join(', ')}.`],
+  [`${B.officials[0]?.name} authored ${B.officials[0]?.authored} of the firm's bills, more than anyone.`,`Next are ${B.officials.slice(1,4).map(o=>o.name+' ('+o.authored+')').join(', ')}. The officials table shows what the clients gave each of them and how much charity money was raised at their request.`],
+  [`The firm sits inside a web of other firms.`,`It was brought in on clients by ${B.subcontracts_in.filter(r=>r.total).slice(0,3).map(r=>tc(r.name)+' ('+short(r.total)+')').join(', ')}, and it paid ${B.subcontracts_out.filter(r=>r.total).slice(0,2).map(r=>tc(r.name)+' ('+short(r.total)+')').join(' and ')}.`],
+  [`${B.client_gifts.length} gifts and paid trips from these clients to officials and staff are on file.`,`They range from early-learning study tours paid by ${nm(B.client_gifts[0]?.via)} to Universal Studios tickets from Comcast. Each is listed by recipient in the gifts table.`]].filter(Boolean);
+ $('#leadbox').innerHTML=L.map(([a,b])=>`<p><strong>${esc(a)}</strong>${esc(b)}</p>`).join('')}
+function figs(){const pays=B.committees_paying.reduce((s,c)=>s+c.total,0);const during=B.behest_during_total;
+ $('#figs').innerHTML=[[short(B.fees_total),'fees reported by the firm since 2019'],[B.clients.length,'client filings'],[B.bills.length,'bills named in its reports'],[short(B.client_giving_total),'given to campaigns by its clients'],[short(during),'behested by clients while with the firm'],[short(pays),'paid to the firm by two PACs']].map(([a,b])=>`<div class="fig1"><b>${esc(a)}</b><span>${esc(b)}</span></div>`).join('');
+ $('#asof').textContent=`Data as of the CAL-ACCESS export of ${D.meta.built_at||'December 8, 2026'}; nightly database ${String(D.meta.campaigns_last_updated||'').slice(0,10)}.`}
+async function load(){const st=$('#status');try{
+ const [d,b]=await Promise.all([fetch('data.json').then(r=>r.json()),fetch('brief.json').then(r=>r.json())]);D=d;B=b;
+ for(const n of D.nodes){n.n=tc(n.n);byId.set(n.id,n);nameIdx.set(n.n.toLowerCase(),n.id);n.v=0}
+ D.links=D.links.filter(l=>byId.has(l.s)&&byId.has(l.t));for(const l of D.links){l.source=byId.get(l.s);l.target=byId.get(l.t);l.source.v+=Math.abs(l.a||0);l.target.v+=Math.abs(l.a||0);for(const id of [l.s,l.t]){if(!adj.has(id))adj.set(id,new Set());adj.get(id).add(l)}}
+ const mv=Math.max(...D.nodes.map(n=>n.v))||1;for(const n of D.nodes){n.r=2.5+13*Math.sqrt(n.v/mv);if(n.id===D.firm)n.r=16;if(n.id===D.person)n.r=12;if(n.k==='bill')n.r=Math.max(n.r,3)}
+ $('#names').innerHTML=D.nodes.map(n=>`<option value="${esc(n.n)}">`).join('');
+ figs();chips();tables();leads();size();st.textContent='Laying out '+D.nodes.length+' names and '+D.links.length+' links…';
+ await new Promise(r=>setTimeout(r,30));
+ const f=byId.get(D.firm);f.fx=0;f.fy=0;
+ const sim=d3.forceSimulation(D.nodes).force('link',d3.forceLink(D.links).distance(l=>l.y==='lobbied'?70:40).strength(l=>l.y==='lobbied'?.03:.25)).force('charge',d3.forceManyBody().strength(-38).distanceMax(500)).force('x',d3.forceX(0).strength(.04)).force('y',d3.forceY(0).strength(.04)).force('collide',d3.forceCollide(n=>n.r+1.5)).stop();
+ for(let i=0;i<260;i++)sim.tick();st.remove();fit();select(D.person||D.firm,false);focus=null;hl=null;draw();
+ }catch(e){st.textContent='The map data did not load ('+e.message+'). The tables below still work if the data loads on refresh.'}}
+new ResizeObserver(size).observe($('#stage'));
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',draw);
+new MutationObserver(draw).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+load();
+}
+</script>
+</body>
+</html>
