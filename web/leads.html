@@ -1,0 +1,650 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Leads board: California political money</title>
+<meta name="description" content="Every pattern the California influence explorer finds, in one feed: money around votes, shared vendors, coworker and LLC bundles, money from groups that hide their donors, Form 700 conflicts, skipped votes and more. Filter, star, take notes and export a research packet. Each card is a lead to check, not proof.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* Same survey-map look as the explorer: sea header, Overpass, money brown, lobbying magenta. */
+:root{color-scheme:light dark;--bg:#fbfbf2;--sea:#bfe3ee;--ink:#13242e;--mute:#53646c;--rule:#d9dccd;--panel:#ffffff;--money:#a8551b;--lob:#d6127e;--cmte:#1f6f9a;--org:#5b6b73;--bill:#6b48a8;--off:#2f7d32;--per:#13242e;--gov:#8a6400;--star:#a86f00;--hi:#fff3c4}
+@media(prefers-color-scheme:dark){:root{--bg:#0d1c24;--sea:#12303d;--ink:#e6eef0;--mute:#9db0b7;--rule:#25414d;--panel:#10252f;--money:#e08a4a;--lob:#ff5fae;--cmte:#5fb6e6;--org:#9fb0b8;--bill:#b49cf0;--off:#7fd483;--per:#e6eef0;--gov:#e0b84a;--star:#f2c14e;--hi:#3a3312}}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Overpass,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-weight:800;line-height:1.15;letter-spacing:-.02em;margin:0}
+h1{font-size:clamp(28px,4vw,44px);text-wrap:balance}
+h2{font-size:clamp(21px,2.3vw,28px);text-wrap:balance}
+a{color:inherit}
+.skip{position:absolute;left:-999px;top:0}.skip:focus{left:8px;top:8px;background:var(--panel);padding:8px;z-index:50}
+.band{padding:clamp(18px,3vw,40px) max(4vw,16px)}
+.wrap{max-width:1180px;margin:0 auto}
+header{background:var(--sea)}
+.topnav{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:14px}
+.topnav a{font-weight:600;text-decoration:none;display:inline-flex;align-items:center;min-height:44px;padding:0 2px}
+.topnav a:hover{text-decoration:underline}
+.topnav .jump{margin-left:auto;margin-right:6px;color:var(--ink);font-weight:600}
+.lede{max-width:72ch;margin:10px 0 0;font-size:17px}
+.remind{max-width:72ch;margin:12px 0 0;font-size:16px;border-left:4px solid var(--money);padding:6px 0 6px 12px;background:color-mix(in srgb,var(--panel) 55%,transparent)}
+.stats{display:flex;flex-wrap:wrap;gap:6px 22px;margin-top:16px;font-size:15px}
+.stats b{font-size:22px;font-weight:800;margin-right:4px}
+.prog{display:flex;align-items:center;gap:10px;margin-top:10px;font-size:14px;color:var(--mute)}
+.prog[hidden]{display:none}
+.prog .bar{width:min(260px,50vw);height:6px;border-radius:3px;background:var(--rule);overflow:hidden}
+.prog i{display:block;height:100%;width:0;background:var(--money);transition:width .3s}
+.wait{color:var(--mute)}
+input:focus-visible,button:focus-visible,select:focus-visible,textarea:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid var(--lob);outline-offset:2px}
+button{font-family:inherit}
+.act{font:600 15px Overpass,sans-serif;background:var(--ink);color:var(--bg);border:0;border-radius:6px;padding:10px 16px;min-height:44px;cursor:pointer}
+.ghost{font:600 15px Overpass,sans-serif;background:var(--panel);color:var(--ink);border:1px solid var(--rule);border-radius:6px;padding:8px 14px;min-height:44px;cursor:pointer}
+.ghost[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.minebtn{font:600 15px Overpass,sans-serif;background:var(--panel);color:var(--ink);border:1px solid var(--rule);border-radius:22px;padding:8px 16px;min-height:44px;cursor:pointer}
+.minebtn[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.minebtn .s{color:var(--star)}
+/* explanation */
+.about{border-bottom:1px solid var(--rule)}
+details.explain>summary{cursor:pointer;list-style:none;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+details.explain>summary::-webkit-details-marker{display:none}
+details.explain>summary h2{display:inline}
+details.explain>summary .tog{font-size:15px;color:var(--lob);text-decoration:underline}
+details.explain[open]>summary .tog .c{display:none}
+details.explain:not([open])>summary .tog .o{display:none}
+.note{font-size:15px;color:var(--mute);max-width:80ch}
+.types{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,21em),1fr));gap:12px;margin-top:14px}
+.ty{background:var(--panel);border:1px solid var(--rule);border-left:5px solid var(--c,var(--org));border-radius:8px;padding:12px 14px;display:flex;flex-direction:column;gap:6px}
+.ty h3{font-size:17px}
+.ty h3 small{font-weight:400;font-size:14px;color:var(--mute);letter-spacing:0;margin-left:6px}
+.ty p{margin:0;font-size:14.5px;line-height:1.45}
+.ty .why{color:var(--mute)}
+.ty details{font-size:13.5px;color:var(--mute)}
+.ty details summary{cursor:pointer;min-height:28px}
+.ty .tk{margin:0;padding-left:18px;font-size:14px;line-height:1.4}.ty .tk li{margin:3px 0}.ty .tk .go{margin:0;padding:2px 0;min-height:30px;text-align:left}.ty .k{color:var(--mute);font-size:13px}
+.ty .go{margin-top:auto;align-self:flex-start;font:600 14px Overpass,sans-serif;background:none;border:0;color:var(--lob);cursor:pointer;padding:6px 0;min-height:36px;text-decoration:underline;text-underline-offset:2px}
+.tlinks{font-size:14px;color:var(--mute);margin-top:14px;max-width:90ch}
+.tlinks a{margin-right:10px;white-space:nowrap}
+/* filters */
+.filters{display:grid;grid-template-columns:minmax(0,2.2fr) repeat(5,minmax(0,1fr)) auto;gap:10px;align-items:end;position:sticky;top:0;z-index:6;background:var(--bg);padding:10px 0;border-bottom:1px solid var(--rule)}
+.f label{display:block;font-size:13px;color:var(--mute);margin-bottom:3px;font-weight:600}
+.f input,.f select{width:100%;font:15px Overpass,sans-serif;padding:9px 10px;border:1px solid var(--rule);border-radius:6px;background:var(--panel);color:var(--ink);min-height:44px}
+.minebar{margin:14px 0 0;padding:12px 14px;border:1px solid var(--rule);border-radius:8px;background:var(--panel)}
+.minebar[hidden]{display:none}
+.minebar .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.minebar textarea{width:100%;min-height:180px;margin-top:10px;font:13px ui-monospace,Menlo,monospace;background:var(--bg);color:var(--ink);border:1px solid var(--rule);border-radius:6px;padding:8px}
+.count{font-size:15px;color:var(--mute);margin:14px 0 10px;min-height:1.5em}
+.count b{color:var(--ink)}
+.count button{font:inherit;background:none;border:0;color:var(--lob);text-decoration:underline;cursor:pointer;padding:0 2px}
+.warn{font-size:14px;color:var(--ink);background:var(--hi);border-radius:6px;padding:8px 12px;margin:10px 0}
+.warn[hidden]{display:none}
+/* cards */
+.list{display:flex;flex-direction:column;gap:12px}
+.lc{background:var(--panel);border:1px solid var(--rule);border-left:5px solid var(--c,var(--org));border-radius:8px;padding:12px 14px 12px 16px;content-visibility:auto;contain-intrinsic-size:auto 230px}
+.lc.hl{box-shadow:0 0 0 3px var(--star)}
+.lh{display:flex;gap:8px;align-items:flex-start}
+.lh .tags{display:flex;flex-wrap:wrap;gap:6px;align-items:center;flex:1}
+.badge{font-size:13px;font-weight:600;color:var(--c,var(--org));text-transform:uppercase;letter-spacing:.04em}
+.tchip{font:13px Overpass,sans-serif;border:1px solid var(--rule);background:var(--bg);color:var(--ink);border-radius:14px;padding:2px 9px;cursor:pointer;min-height:28px}
+.sum{font-size:12px;font-weight:600;color:var(--mute);border:1px dashed var(--rule);border-radius:12px;padding:1px 8px}
+.star{flex:none;width:44px;height:44px;margin:-8px -6px 0 0;border:0;background:none;font-size:26px;line-height:1;color:var(--mute);cursor:pointer;border-radius:6px}
+.star[aria-pressed=true]{color:var(--star)}
+.star:hover{background:var(--bg)}
+.lc h3{font-size:17.5px;font-weight:600;line-height:1.4;letter-spacing:0;margin:4px 0 4px}
+.lc .sub{margin:2px 0 6px;font-size:14.5px;color:var(--mute)}
+.lc .meta{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:baseline;font-size:14.5px;margin:6px 0 4px}
+.lc .meta .amt b{font-size:19px;font-weight:800;margin-right:4px}
+.lc .meta .amt span{color:var(--mute)}
+.lc .names{font-size:14.5px;margin:4px 0}
+.lc .names .k{color:var(--mute);font-size:13px}
+.lc .why{font-size:14px;color:var(--mute);margin:6px 0 0}
+.lc .why b{color:var(--ink);font-weight:600}
+a.nm{color:inherit;text-decoration:underline;text-decoration-color:color-mix(in srgb,var(--lob) 70%,transparent);text-decoration-thickness:1px;text-underline-offset:2px}
+a.nm:hover{color:var(--lob)}
+a.nm.pend{color:var(--mute);text-decoration-style:dotted}
+.fl a{white-space:nowrap}
+.lc details.ev{margin-top:6px;font-size:14px}
+.lc details.ev summary{cursor:pointer;color:var(--lob);min-height:32px}
+.lc details.ev li{margin:4px 0}
+.acts{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:6px;font-size:14px}
+.acts a,.acts button{font:inherit;background:none;border:0;color:var(--mute);cursor:pointer;padding:6px 0;min-height:32px;text-decoration:underline;text-underline-offset:2px}
+.notebox{margin-top:8px}
+.notebox label{font-size:13px;color:var(--mute);display:block;margin-bottom:3px}
+.notebox textarea{width:100%;min-height:64px;font:15px Overpass,sans-serif;padding:8px 10px;border:1px solid var(--rule);border-radius:6px;background:var(--bg);color:var(--ink);resize:vertical}
+.old{font-size:13.5px;color:var(--mute);background:var(--bg);border-radius:6px;padding:6px 10px;margin:6px 0}
+.ph{border:1px dashed var(--rule);border-radius:8px;padding:16px;color:var(--mute);font-size:15px}
+.more{display:flex;justify-content:center;margin:18px 0 4px}
+.more button[hidden]{display:none}
+.toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--ink);color:var(--bg);border-radius:8px;padding:10px 14px;font-size:15px;display:flex;gap:12px;align-items:center;z-index:40;box-shadow:0 8px 30px rgb(0 0 0/.25);max-width:calc(100% - 24px)}
+.toast[hidden]{display:none}
+.toast button{font:600 15px Overpass,sans-serif;background:none;border:1px solid var(--bg);color:var(--bg);border-radius:6px;padding:6px 10px;min-height:40px;cursor:pointer}
+section+section{border-top:1px solid var(--rule)}
+.method li{margin:6px 0}
+footer{font-size:14px;color:var(--mute);border-top:1px solid var(--rule)}
+@media(max-width:1000px){.filters{grid-template-columns:repeat(3,minmax(0,1fr))}.filters .q{grid-column:1/-1}.filters .btns{grid-column:auto}}
+@media(max-width:620px){.filters{grid-template-columns:repeat(2,minmax(0,1fr));position:static}.lc h3{font-size:16.5px}.lc{padding:10px 12px 10px 13px}.lede{font-size:16px}}
+@media(prefers-reduced-motion:reduce){.prog i{transition:none}}
+</style>
+</head>
+<body>
+<a class="skip" href="#board">Skip to the leads</a>
+<header class="band"><div class="wrap">
+<nav class="topnav" aria-label="Site"><a href="index.html" id="back">← Back to the explorer</a><a href="#board" class="jump">Jump to the leads ↓</a><button type="button" class="minebtn" id="minebtn" aria-pressed="false"><span class="s" aria-hidden="true">★</span> My leads <span id="minecount">0</span></button></nav>
+<h1>Leads board: patterns worth a look in California political money</h1>
+<p class="lede">Every pattern the explorer finds, across all of its names, in one feed you can filter, star and annotate. Click a name to open its full profile in the explorer, or the filing to read the record itself.</p>
+<p class="remind"><b>These are leads, not proof.</b> Each card puts side by side filings that are usually read apart. Most have an ordinary explanation, and each card says what it might be. Read the filing and check the lead before saying anything about it.</p>
+<div class="stats" id="stats" aria-live="polite"><span class="wait">Loading the leads…</span></div>
+<div class="prog" id="prog" hidden><div class="bar" role="progressbar" aria-label="Loading names" aria-valuemin="0" aria-valuemax="100" id="progbar"><i id="progfill"></i></div><span id="progtxt">Loading names…</span></div>
+</div></header>
+
+<main>
+<section class="band about" id="about"><div class="wrap">
+<details class="explain" id="explain" open><summary><h2>What each pattern means</h2><span class="tog"><span class="o">Hide</span><span class="c">Show</span></span></summary>
+<p class="note">Each pattern lines up records from different filings: campaign reports, lobbying reports, votes, disclosure forms. A match is a reason to open the filings, never a conclusion. Every card also gives the most common innocent explanation.</p>
+<div class="types" id="types"><p class="wait">Loading…</p></div>
+<p class="tlinks" id="tlinks"></p>
+</details>
+</div></section>
+
+<section class="band" id="board"><div class="wrap">
+<h2 id="boardh">All leads</h2>
+<div class="filters" id="filters" role="search" aria-label="Filter the leads">
+<div class="f q"><label for="q">Search names, words or bill numbers</label><input type="search" id="q" placeholder="A donor, a lawmaker, a company, AB 1886…" autocomplete="off" spellcheck="false"></div>
+<div class="f"><label for="ftype">Pattern</label><select id="ftype"><option value="">All patterns</option></select></div>
+<div class="f"><label for="ftopic">Topic or industry</label><select id="ftopic"><option value="">All topics</option></select></div>
+<div class="f"><label for="famt">Amount</label><select id="famt"><option value="">Any amount</option><option value="lt10k">Under $10,000</option><option value="10k">$10,000 to $100,000</option><option value="100k">$100,000 to $1 million</option><option value="1m">$1 million or more</option></select></div>
+<div class="f"><label for="fyear">Year</label><select id="fyear"><option value="">Any year</option></select></div>
+<div class="f"><label for="fsort">Sort</label><select id="fsort"><option value="strong">Strongest first</option><option value="amount">Biggest amount</option><option value="new">Newest first</option><option value="old">Oldest first</option><option value="type">By pattern</option></select></div>
+<div class="f btns"><button type="button" id="reset" class="ghost">Clear</button></div>
+</div>
+<div class="minebar" id="minebar" hidden>
+<b>Your saved leads</b> <span class="note">are kept in this browser only. Export them as a research packet for video prep: names, amounts, dates, filing links and your notes.</span>
+<div class="row"><button type="button" class="act" id="exmd">Download Markdown</button><button type="button" class="ghost" id="excsv">Download CSV</button><button type="button" class="ghost" id="excopy">Copy Markdown</button><button type="button" class="ghost" id="exshow" aria-expanded="false">Show the packet</button></div>
+<textarea id="extext" hidden readonly aria-label="Research packet in Markdown"></textarea>
+</div>
+<p class="warn" id="storewarn" hidden>This browser is not letting the page save anything, so stars and notes will be gone when you close it. Export them before you leave.</p>
+<p class="count" id="count" aria-live="polite"></p>
+<div class="list" id="list"></div>
+<div class="more"><button type="button" class="act" id="more" hidden>Show more</button></div>
+</div></section>
+
+<section class="band method" id="method"><div class="wrap">
+<h2>How the leads are picked</h2>
+<ul class="note">
+<li>The leads come from the same files as the explorer's "Patterns worth a look" and topic pages, built from CAL-ACCESS, lobbying reports, the Legislature's votes and analyses, Form 700s, state grants and payments, and the other sources listed on the explorer's front page.</li>
+<li>For each name the build keeps its largest examples of each pattern (usually 12), so smaller cases can be missing here. A lead found from two sides (say a donor and a lawmaker) is shown once.</li>
+<li>"Strongest first" mixes the pattern types: it shows the top lead of each type, then the second of each, and so on, using each pattern's own ranking (usually the money involved).</li>
+<li>Amounts mean different things in different patterns (money given, money paid, the size of an award); the label next to each amount says which. Totals are not added across patterns.</li>
+<li>Names are matched on spelling, and two people can share a name. Check the filing before relying on any match.</li>
+<li>Stars and notes stay in this browser (local storage); nothing is sent anywhere. Links to a single lead use the build's row numbers, which can change when the data is rebuilt; saved leads keep a copy of what you saved.</li>
+</ul>
+<p class="note" id="asof"></p>
+</div></section>
+</main>
+<footer class="band"><div class="wrap">Public records only. Leads to check, not findings. <a href="index.html">Back to the explorer</a></div></footer>
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script>
+(()=>{
+'use strict';
+// ---------- small helpers (same formats as the explorer) ----------
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const usd=x=>x==null?'':'$'+Math.round(x).toLocaleString('en-US');
+const short=x=>x==null?'':x>=1e9?'$'+(x/1e9).toFixed(1)+'B':x>=1e6?'$'+(x/1e6).toFixed(x>=1e7?0:1)+'M':x>=1e3?'$'+Math.round(x/1e3)+'K':'$'+Math.round(x);
+const num=x=>Math.round(x).toLocaleString('en-US');
+const plural=(n,w,pl)=>`${num(n)} ${n===1?w:(pl||w+'s')}`;
+const SMALL=new Set(['of','and','for','the','to','in','on','at','by','a','an','or']);const KEEP=/^(LLC|LLP|PAC|II|III|IV|CA|USA|AB|SB|ACA|SCA|IE|LGBT|SEIU|IBEW|PG&E|AT&T|NBC|CTA|CFT|AFL-CIO|UFCW|PORAC|AFSCME|UC|CSU|LA|SF|US|JPA|NAACP|YMCA|AARP|CCPOA|CNA|CMA|CBIA|CSEA|UTLA|PPIC|IUOE|UA|ABC|ACLU|NRDC|PBS|HOA|DBA|INC|LP|NA|CEO|II)$/;
+const tc=t=>{t=String(t??'').trim();if(t!==t.toUpperCase()||!/[A-Z]/.test(t))return t;return t.toLowerCase().split(/(\s+|-|\/|\()/).map((w,i)=>{const u=w.toUpperCase();if(KEEP.test(u.replace(/[(),.;:]/g,'')))return u;if(i>0&&SMALL.has(w))return w;return w.charAt(0).toUpperCase()+w.slice(1)}).join('')};
+const clip=(t,n=70)=>t.length>n?t.slice(0,n-2)+'…':t;
+const nice=t=>{t=String(t??'').trim();if(t!==t.toUpperCase()||!/[A-Z]/.test(t))return t;return t.split(/(\([A-Z]{2,6}\))/).map((x,i)=>i%2?x:capRunL(x)).join('').replace(/\s+/g,' ')};
+const ymdTxt=d=>{d=String(d||'');return d.length===8?`${+d.slice(4,6)}/${+d.slice(6,8)}/${d.slice(0,4)}`:''};
+const gapTxt=g=>g===0?'the same day as':g>0?`${g} day${g===1?'':'s'} before`:`${-g} day${g===-1?'':'s'} after`;
+const pct=(a,b)=>{if(!b)return '';const v=100*a/b;return v>0&&v<1?'less than 1%':Math.round(v)+'%'};
+const VOTE={y:'yes',n:'no'},REL={s:'supported',o:'opposed',l:'lobbied on'};
+const KINDS={p:'Person',o:'Company or group',c:'Committee',k:'Candidate',f:'Lobbying firm',l:'Official',b:'Bill',m:'Ballot measure',a:'Government body'};
+// Runs of two or more ALL-CAPS words in filing text ("CALIFORNIA BUILDING INDUSTRY ASSOCIATION PAC") read as Title Case;
+// single acronyms (IBEW, PAC, ABS) and bill numbers are left alone.
+const capRunL=s=>capRun(s);const capRun=s=>s.toLowerCase().split(/(\s+|-|\/|\()/).map((w,i)=>{const u=w.toUpperCase();if(KEEP.test(u.replace(/[(),.;:]/g,'')))return u;if(i>0&&SMALL.has(w))return w;return w.charAt(0).toUpperCase()+w.slice(1)}).join('').replace(/\b([A-Z])'([a-z])/g,(m,a,b)=>a+"'"+b.toUpperCase());
+function soft(t){t=String(t??'');if(!/[A-Z]{2}[^a-z]*\s+[^a-z]*[A-Z]{2}/.test(t))return t;const parts=t.split(/(\s+)/);let out='',run=[];
+ const isCap=w=>/[A-Z]/.test(w)&&!/[a-z]/.test(w);
+ const flush=()=>{if(!run.length)return;let tail='';while(run.length&&/^\s+$/.test(run[run.length-1]))tail=run.pop()+tail;const words=run.filter(w=>!/^\s+$/.test(w));
+  if(words.length>=2&&words.some(w=>(w.match(/[A-Z]/g)||[]).length>=4&&!KEEP.test(w.replace(/[^A-Z&-]/g,'')))){const s=run.join('');out+=s.split(/(\([A-Z]{2,6}\))/).map((x,i)=>i%2?x:capRun(x)).join('')}else out+=run.join('');out+=tail;run=[]};
+ for(const p of parts){if(/^\s+$/.test(p)){if(run.length)run.push(p);else out+=p;continue}if(isCap(p))run.push(p);else{flush();out+=p}}flush();return out}
+const BILLREF=/\b(?:AB|SB|ACA|SCA|AJR|SJR|ACR|SCR|HR|SR|ABX\d|SBX\d)\s?\d+ \((?:19|20)\d\d-\d\d\)/g;
+const billSig=t=>[...new Set(String(t).match(BILLREF)||[])].sort().join(',');
+let MAXY=2100;
+function textYears(t){t=String(t);const ys=new Set();let m;const re1=/\b\d{1,2}\/\d{1,2}\/((?:19|20)\d\d)\b/g;while((m=re1.exec(t)))ys.add(+m[1]);
+ const re2=/\(((?:19[89]|20[0-3])\d)(?:-(\d{4}|\d{2}))?(?:, ?((?:19[89]|20[0-3])\d)(?:-(\d{4}|\d{2}))?)*\)/g;
+ while((m=re2.exec(t))){for(const part of m[0].slice(1,-1).split(/, ?/)){const q=part.match(/^(\d{4})(?:-(\d{4}|\d{2}))?$/);if(!q)continue;const a=+q[1];ys.add(a);if(q[2]){let b=+q[2];if(b<100)b=Math.floor(a/100)*100+b;for(let y=a+1;y<=b&&y<=a+6;y++)ys.add(y)}}}
+ for(const y of ys)if(y<1990||y>MAXY)ys.delete(y);return ys}
+function textDate(t){let best=0,m;const re=/\b(\d{1,2})\/(\d{1,2})\/((?:19|20)\d\d)\b/g;while((m=re.exec(String(t)))){if(+m[1]>12||+m[2]>31)continue;const v=+m[3]*10000+ +m[1]*100+ +m[2];if(v>best)best=v}return best}
+function hash64(s){let a=0x811c9dc5,b=0x01000193^s.length;for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);a=Math.imul(a^c,0x01000193);b=Math.imul(b^c,0x5bd1e995)^(b>>>15)}return(a>>>0).toString(36)+(b>>>0).toString(36)}
+
+// ---------- where things live ----------
+const BASE=new URL('.',location.href);
+const EXPLORER='index.html';
+const exUrl=r=>`${EXPLORER}#r=${r}`;
+const exAbs=r=>new URL(exUrl(r),BASE).href;
+const FPPC700='https://form700search.fppc.ca.gov/';
+// Filing receipts, copied from the explorer's receipt(): CAL-ACCESS filing ids, IRS 990 e-file ids, FEC, LDA, LA Ethics,
+// Form 700, Grants Portal and USAspending; San Francisco Ethics ids (sf:N) are named but not linked.
+function fidInfo(f){if(f==null||f==='')return null;f=String(f);
+ if(/^\d{1,12}$/.test(f))return{label:'CAL-ACCESS filing #'+f,short:'#'+f,url:`https://cal-access.sos.ca.gov/PDFGen/pdfgen.prg?filingid=${f}&amendid=0`};
+ if(/^\d{13,20}$/.test(f))return{label:'IRS 990 (e-file '+f+'; open the group in the explorer for the link)',short:'IRS 990',url:''};
+ let m=f.match(/^fec:(\d+)$/);if(m)return{label:'FEC filing '+m[1],short:'FEC',url:`https://docquery.fec.gov/cgi-bin/fecimg/?${m[1]}`};
+ m=f.match(/^lda:([0-9a-f-]{36})$/);if(m)return{label:'Federal lobbying report (LDA)',short:'LDA',url:`https://lda.gov/filings/public/filing/${m[1]}/print/`};
+ if(/^https:\/\/ethics\.lacity\.(org|gov)\//.test(f))return{label:'LA City Ethics record',short:'LA Ethics',url:f};
+ if(/^f700:/.test(f))return{label:'Form 700 statement (search the FPPC site by name)',short:'Form 700',url:FPPC700};
+ if(/^grants:/.test(f))return{label:'California Grants Portal award '+f.slice(7),short:'Grants Portal',url:'https://data.ca.gov/dataset/california-grants-portal'};
+ m=f.match(/^usaspending:([0-9a-z-]{30,})$/i);if(m)return{label:'The recipient on USAspending.gov',short:'USAspending',url:`https://www.usaspending.gov/recipient/${m[1]}/latest`};
+ m=f.match(/^sf:(\d+)$/);if(m)return{label:'San Francisco Ethics Commission filing #'+m[1],short:'SF Ethics #'+m[1],url:''};
+ if(/^https:\/\/[^\s"<>]+$/.test(f))return{label:'Source record',short:'source',url:f};
+ return{label:'Record '+f,short:f,url:''}}
+
+// ---------- loading: works with the published layout (*.b64.txt) and the raw build (*.gz) ----------
+let LAYOUT=null;try{LAYOUT=sessionStorage.getItem('leadsboard.layout')}catch(e){}
+const unb64=s=>{const pad=(4-s.length%4)%4;const t=atob(s+'='.repeat(pad===3?0:pad));const u=new Uint8Array(t.length);for(let i=0;i<t.length;i++)u[i]=t.charCodeAt(i);return u};
+async function openFile(path){const b64=path.replace(/(\.json|\.txt)?\.gz$/,'.b64.txt');const tries=LAYOUT==='gz'?[[path,0],[b64,1]]:[[b64,1],[path,0]];let err;
+ for(const [p,isB64] of tries){let r;try{r=await fetch(new URL(p,BASE))}catch(e){err=e;continue}
+  if(r.ok){const lay=isB64?'b64':'gz';if(LAYOUT!==lay){LAYOUT=lay;try{sessionStorage.setItem('leadsboard.layout',lay)}catch(e){}}return{r,isB64}}err=new Error(p+' '+r.status)}
+ throw err}
+function bodyStream(r){if(r.body)return r.body;return new ReadableStream({async start(c){c.enqueue(new Uint8Array(await r.arrayBuffer()));c.close()}})}
+function unb64Stream(src){const rd=src.getReader(),td=new TextDecoder();let rest='';
+ return new ReadableStream({async pull(c){for(;;){const {done,value}=await rd.read();
+  if(done){const s=rest+td.decode();rest='';const clean=s.replace(/[^A-Za-z0-9+/=]/g,'');if(clean.length>1)c.enqueue(unb64(clean.replace(/=+$/,'')));c.close();return}
+  const s=rest+td.decode(value,{stream:true}).replace(/[^A-Za-z0-9+/=]/g,'');const n=s.length-s.length%4;rest=s.slice(n);if(n){c.enqueue(unb64(s.slice(0,n)));return}}},cancel(e){return rd.cancel(e)}})}
+async function gunzipMaybe(src){const rd=src.getReader();let head=await rd.read();
+ while(!head.done&&head.value.length<2){const nx=await rd.read();if(nx.done)break;const m=new Uint8Array(head.value.length+nx.value.length);m.set(head.value);m.set(nx.value,head.value.length);head={done:false,value:m}}
+ const isGz=!head.done&&head.value[0]===0x1f&&head.value[1]===0x8b;let sent=false;
+ const s=new ReadableStream({async pull(c){if(!sent){sent=true;if(head.done){c.close();return}c.enqueue(head.value);return}const {done,value}=await rd.read();if(done)c.close();else c.enqueue(value)},cancel(e){return rd.cancel(e)}});
+ if(!isGz)return s;if(typeof DecompressionStream==='undefined')throw new Error('this browser cannot unpack the data files; try a recent Chrome, Safari or Firefox');return s.pipeThrough(new DecompressionStream('gzip'))}
+async function byteStream(path){const {r,isB64}=await openFile(path);let s=bodyStream(r);if(isB64)s=unb64Stream(s);return gunzipMaybe(s)}
+async function loadText(path){const rd=(await byteStream(path)).getReader(),td=new TextDecoder(),parts=[];for(;;){const {done,value}=await rd.read();if(done)break;parts.push(td.decode(value,{stream:true}))}parts.push(td.decode());return parts.join('')}
+const nap=()=>new Promise(r=>setTimeout(r,0));
+
+// ---------- names: streamed once, keeping only the rows the leads use ----------
+let M=null,NEED=null,ROWS_DONE=0,NAMES_DONE=false,NAMES_FAILED=false;const NAMES=new Map();
+async function streamNames(onTick){const rd=(await byteStream('names.txt.gz')).getReader(),td=new TextDecoder();let row=0,carry='',t0=performance.now(),tick=t0;
+ const take=(line,r)=>{const a=line.indexOf('\t'),b=line.indexOf('\t',a+1);NAMES.set(r,[line.slice(0,a),b<0?line.slice(a+1):line.slice(a+1,b),b<0?'':line.slice(b+1)])};
+ for(;;){const {done,value}=await rd.read();const buf=carry+(done?td.decode():td.decode(value,{stream:true}));let p=0,nl;
+  while((nl=buf.indexOf('\n',p))>=0){if(row<NEED.length&&NEED[row])take(buf.slice(p,nl),row);row++;p=nl+1}
+  carry=buf.slice(p);if(done){if(carry&&row<NEED.length&&NEED[row])take(carry,row);break}
+  ROWS_DONE=row;const now=performance.now();if(now-tick>250){tick=now;onTick(row)}if(now-t0>40){t0=performance.now();await nap()}}
+ ROWS_DONE=Infinity}
+const ent=r=>typeof r==='number'?NAMES.get(r):undefined;
+const known=r=>typeof r==='number'&&r>=0&&(!M||r<M.n);
+function nameTxt(r,f){if(typeof r==='string')return f==='x'?nice(r):clip(nice(r),80);const e=ent(r);if(!e)return!known(r)?'a name not in the records':(NAMES_DONE||NAMES_FAILED)?'row '+r:'…';
+ if(f==='x')return e[0]==='b'||e[0]==='m'?e[1]:nice(e[1]);if(e[0]==='b'||e[0]==='m'){const i=e[1].indexOf(':');return i>0&&i<40?e[1].slice(0,i):clip(e[1],60)}return clip(nice(e[1]),f==='c'?64:80)}
+const kindOf=r=>{const e=ent(r);return e?KINDS[e[0]]||'':''};
+function nameLink(r,f){if(typeof r==='string')return`<span>${esc(nameTxt(r,f))}</span>`;if(!known(r))return`<span>${esc(nameTxt(r,f))}</span>`;const e=ent(r);
+ const tip=e&&(e[0]==='b'||e[0]==='m')?` title="${esc(clip(e[1],200))}"`:'';
+ return`<a class="nm${e?'':' pend'}" data-nr="${r}"${f?` data-f="${f}"`:''} href="${esc(exUrl(r))}" target="_blank" rel="noopener"${tip}>${esc(nameTxt(r,f))}</a>`}
+const FH={h:1,n:(r,f)=>nameLink(r,f),t:x=>esc(x)};
+const FP={h:0,n:(r,f)=>nameTxt(r,f),t:x=>String(x??'')};
+
+// ---------- pattern types ----------
+const CORE={
+ vm:{title:'Money around votes',c:'--lob',amt:'given near the votes',dt:'closest gift',
+  what:"A donor gave a lawmaker money within 30 days before or after the lawmaker voted on a bill the donor lobbied on or took a public side on.",
+  why:"Lawmakers cast thousands of votes and raise money all year, so some gifts land near votes by chance. Check the bill's history and which way the vote went."},
+ sv:{title:'Same vendor on both sides',c:'--cmte',amt:'paid by each side, at least',
+  what:"A candidate's own campaign and an outside group spending to help that candidate paid the same consultant, pollster or printer.",
+  why:"Outside groups may not coordinate with the campaign, but sharing a vendor is legal and common: a few firms do most of this work."},
+ bu:{title:'Coworkers giving the same day',c:'--money',amt:'given that day',dt:'day of the gifts',
+  what:"Five or more people who named the same employer each gave $500 or more to one candidate on the same day.",
+  why:"Coworkers often give at the same fundraiser, and that is legal. It matters if the employer wants something from the official, or if anyone was paid back for giving."},
+ llc:{title:'LLC clusters',c:'--money',amt:'given that day',dt:'day of the gifts',
+  what:"Three or more differently named LLCs gave to the same committee on the same day.",
+  why:"Property owners often put each building in its own LLC, so related LLCs giving together is common. The filings don't show who owns them; the Secretary of State's business search does."},
+ dm:{title:'Money from groups that hide their donors',c:'--gov',amt:'traced to such groups',
+  what:"How much of a committee's money came from nonprofits that don't have to name their donors (501(c)(4) and 501(c)(6) groups), directly or through other committees they fund.",
+  why:"These groups give openly under their own names; only their own donors stay private. Money passed through other committees is an estimate."},
+ dmi:{title:'Outside help paid by groups that hide donors',c:'--gov',amt:'traced to such groups',
+  what:"Outside spending to help a candidate or ballot measure, counting how much of each spender's money came from nonprofits that don't name their donors.",
+  why:"This is an estimate from each spender's own funding, not dollars traced one by one."}};
+const TOPK={
+ split:{title:'Industry split on a bill',what:'Companies or trade groups in the same industry took opposite sides on a bill.',why:'Usually a fight between business rivals, not a sign that anything is wrong.'},
+ rival:{title:'Paid by one side of a split',amt:'from that side',what:'A lawmaker voted with one side of a split industry and took money from the companies on that side.',why:'Lawmakers often take money from both sides; check what the other side gave.'},
+ sponsor:{title:'Sponsor paid the author',amt:'from the sponsor',what:"A group that sponsored a bill (often it brought the bill to the lawmaker) gave money to the bill's author.",why:'Groups sponsor bills with lawmakers who already agree with them and already get their support.'},
+ late:{title:'Gifts close to a vote',amt:'given near the vote',dt:'vote',what:"A group with a side on one of a topic's bills gave to a lawmaker within 30 days before or after the lawmaker's vote on it.",why:'Gifts arrive all year; check whether the timing lines up with the bill or with an ordinary fundraiser.'},
+ author:{title:'Author paid by the sides',amt:'from the sides',what:"A bill's author took money from groups that supported or opposed that bill.",why:'Interest groups give to the lawmakers who work on their issues, often for years.'},
+ against:{title:'Voted against donors',amt:'from the donors it voted against',what:'A lawmaker voted against groups that had given them $10,000 or more, on a contested vote.',why:"This one cuts the other way: the money didn't decide the vote."},
+ employees:{title:"Industry employees' giving",amt:'from employees',what:"People who named an industry's big companies as their employer gave a lawmaker $10,000 or more in all.",why:'Employees give for their own reasons; the employer is just what donors wrote on the form.'}};
+const TOPK_ORDER=['sponsor','late','rival','author','against','employees','split'];
+// Patterns added by the newer pattern finders (doc.x). The data's own title and description win; these are fallbacks
+// and plain-words summaries for the keys known so far. Unknown keys still work from the data alone.
+const XK={
+ f7:{title:'Form 700 conflicts',c:'--off',what:"An official's own financial disclosure (Form 700) lists a company, through an investment, income, a job or a gift, that lobbied on or took a side on a bill the official voted on."},
+ of:{title:'Committee officers',c:'--cmte',what:"Who runs a political committee, set beside who pays for it: officers who work or lobby for a big donor, people running many committees (even on opposite sides), and committees mostly paid for by someone other than their named sponsor."},
+ aw:{title:'Money near state awards',c:'--gov',what:"A company or group gave to a statewide official's campaigns within a year before that official's department gave it a grant, loan or payment."},
+ awg:{title:'Money near state awards: the Governor',c:'--gov',what:"The same check for gifts to the Governor's committees before any executive-branch department gave the giver a grant, loan or payment."},
+ ab:{title:'Skipped votes',c:'--bill',what:"A lawmaker didn't vote on a bill, on a day they cast other votes, after taking money in the year before from groups with a stake in that bill."},
+ sp:{title:'Held on suspense',c:'--bill',what:"A bill died quietly in an Appropriations committee (held on the suspense file, with no recorded vote) after its opponents gave to the committee's chair."},
+ rd:{title:'Revolving door',c:'--lob',what:"Legislative staff and lawmakers who later registered as lobbyists."},
+ ga:{title:'Gut-and-amend',c:'--bill',what:"A bill whose original text was stripped out and replaced with a different proposal, often late in the session."},
+ sl:{title:'Slate mailers',c:'--cmte',what:"Mailers that look like voter guides, where candidates and campaigns pay to be listed."}};
+const GROUP_ORDER=['vm','x.aw','sv','x.f7','x.sp','x.ab','dm','x.rd','bu','dmi','x.ga','llc','x.sl','x.of','x.awg'];
+const HEDGE=/\b(common|commonly|ordinary|routine|legal|often|usually|mostly|many|rarely|weaker|by itself|on its own|does not|do not|don't|doesn't|can share|leads to read|not explanations|check)\b/i;
+function splitDesc(d){d=String(d||'').trim();if(!d)return['',''];const ss=d.replace(/([.!?])\s+(?=[A-Z(])/g,'$1\u0001').split('\u0001');let i=ss.findIndex((s,j)=>j>0&&HEDGE.test(s));
+ if(i<0)return[d,''];return[ss.slice(0,i).join(' '),ss.slice(i).join(' ')]}
+const shortWhy=w=>{if(!w)return'';const s=w.replace(/([.!?])\s+(?=[A-Z(])/g,'$1\u0001').split('\u0001')[0];return s.length>230&&s.includes(';')?s.slice(0,s.indexOf(';'))+'.':s};
+const TY={};// type -> {title,c,what,why,whyCard,more,amt,dt,group,go,count,total}
+function regTypes(P){for(const [k,v] of Object.entries(CORE))TY[k]={...v,whyCard:v.why,group:k};
+ for(const [k,v] of Object.entries(TOPK))TY['tp.'+k]={...v,c:'--bill',whyCard:v.why,group:'tp',kind:k};
+ const X=P.x||{},keys=new Set(Object.keys(X));for(const r in P.p||{})for(const k in P.p[r])if(k.startsWith('x.'))keys.add(k.slice(2));
+ for(const k of keys){const x=X[k]||{},f=XK[k]||{};const [w,y]=splitDesc(x.d);const why=y||'This is a pattern in the filings, not a finding. Read the record before drawing a conclusion.';
+  TY['x.'+k]={title:String(x.t||f.title||('Pattern '+k)),c:f.c||'--org',what:f.what||w||'A pattern found by lining up filings.',why,whyCard:shortWhy(y)||why,more:x.d?String(x.d):'',group:'x.'+k}}
+ const extra=[...keys].map(k=>'x.'+k).filter(k=>!GROUP_ORDER.includes(k)).sort();const order=[...GROUP_ORDER,...extra,'tp'];
+ for(const t in TY){const g=TY[t].group;TY[t].go=order.indexOf(g)*10+(TY[t].kind?TOPK_ORDER.indexOf(TY[t].kind):0)}}
+const typeList=()=>Object.keys(TY).filter(t=>TY[t].count).sort((a,b)=>TY[a].go-TY[b].go);
+
+// ---------- leads ----------
+let LEADS=[],BYID=new Map(),TOPICS=[],TOPIC={},WINDOW=30,LATE=30,BUILT='';
+const TB=new Map(),TI=new Map(),TAG=new Map();// bill row -> topics, industry row -> topics, row -> industry tags
+const addTo=(m,k,v)=>{let s=m.get(k);if(!s)m.set(k,s=new Set());s.add(v)};
+function mk(type,id,d,o){const L={type,id,d,amt:null,date:0,years:new Set(),rows:[],extra:[],fids:[],topics:new Set(),tags:new Set(),rank:0,...o};return L}
+const nums=a=>a.filter(x=>typeof x==='number');
+function buildCore(P){const p=P.p||{},top=P.top||{},out=[];
+ // money around votes, from the lawmaker's side (vm) and the donor's side (vmd)
+ const vm=new Map();const addVm=(donor,cand,x)=>{const k=donor+'|'+cand;if(vm.has(k)||donor==null||cand==null)return;vm.set(k,{donor,cand,total:x[1],n:x[2],nb:x[3],na:x[4],bills:x[5]||[]})};
+ for(const r in p){const q=p[r];if(q.vm)for(const x of q.vm[2])addVm(x[0],+r,x);if(q.vmd)for(const x of q.vmd[2])addVm(+r,x[0],x)}
+ for(const t of top.vm||[])addVm(t[1],t[0],[t[1],t[2],t[3],t[4],t[5],[]]);
+ for(const d of vm.values()){const L=mk('vm',`vm:${d.donor}:${d.cand}`,d,{amt:d.total,s0:d.na>0?0:1});const b0=d.bills[0];if(b0)L.date=b0[3]||b0[2]||0;
+  for(const b of d.bills){for(const x of [b[2],b[3]])if(x)L.years.add(Math.floor(x/1e4));if(b[7])L.fids.push(b[7])}
+  L.rows=[d.donor,d.cand,...d.bills.map(b=>b[0])];out.push(L)}
+ // shared vendors: candidate side (sv), vendor side (svv), outside group side (svi, partial)
+ const sv=new Map();const addSv=(cand,vendor,camp,ie,ies,part)=>{const k=cand+'|'+vendor;if(cand==null||vendor==null)return;const o=sv.get(k);
+  if(!o)sv.set(k,{cand,vendor,camp,ie,ies:[...(ies||[])],part});else if(o.part&&!part)sv.set(k,{cand,vendor,camp,ie,ies:[...(ies||[])],part})};
+ for(const r in p){const q=p[r];if(q.sv)for(const x of q.sv[2])addSv(+r,x[0],x[1],x[2],x[3]);if(q.svv)for(const x of q.svv[2])addSv(x[0],+r,x[1],x[2],x[3])}
+ for(const t of top.sv||[])addSv(t[0],t[1],t[2],t[3],[]);
+ for(const r in p){const q=p[r];if(!q.svi)continue;for(const x of q.svi[2]){const k=x[0]+'|'+x[1];const o=sv.get(k);if(!o){addSv(x[0],x[1],x[2],x[3],[+r],true)}else if(o.part&&!o.ies.includes(+r)){o.ie+=x[3];o.ies.push(+r)}}}
+ for(const d of sv.values()){const L=mk('sv',`sv:${d.cand}:${d.vendor}`,d,{amt:Math.min(d.camp||0,d.ie||0)});L.rows=[d.cand,d.vendor,...d.ies.slice(0,4)];out.push(L)}
+ // coworker bundles: the candidate's side (bu), the employer's side (bue)
+ const bu=new Map(),bu2=new Set();
+ for(const r in p){const q=p[r];if(!q.bu)continue;for(const x of q.bu[2]){const k=`${r}|${x[3]}|${x[5]}|${x[6]}`;if(bu.has(k))continue;bu.set(k,{subj:+r,cmte:x[0],label:x[1],emp:x[2],date:x[3],n:x[4],total:x[5],fid:x[6],ppl:x[7]||[]});bu2.add(`${r}|${x[3]}|${x[5]}`)}}
+ for(const r in p){const q=p[r];if(!q.bue)continue;for(const x of q.bue[2]){const k=`${x[0]}|${x[1]}|${x[3]}|${x[4]}`;if(bu.has(k)||x[0]==null)continue;bu.set(k,{subj:x[0],cmte:null,label:null,emp:+r,date:x[1],n:x[2],total:x[3],fid:x[4],ppl:[]});bu2.add(`${x[0]}|${x[1]}|${x[3]}`)}}
+ for(const t of top.bu||[]){if(t[0]==null||bu2.has(`${t[0]}|${t[2]}|${t[4]}`))continue;bu.set('t'+t.join('|'),{subj:t[0],cmte:null,label:t[1],emp:null,date:t[2],n:t[3],total:t[4],fid:null,ppl:[]})}
+ for(const d of bu.values()){const L=mk('bu',`bu:${d.subj}:${d.date}:${d.total}:${d.fid||'n'}`,d,{amt:d.total,date:d.date||0});if(d.date)L.years.add(Math.floor(d.date/1e4));if(d.fid)L.fids.push(d.fid);
+  L.rows=[d.subj,d.cmte,d.emp,...d.ppl.map(z=>z[0])].filter(x=>typeof x==='number');L.extra=d.ppl.map(z=>z[0]).filter(x=>typeof x==='string');if(d.emp==null&&d.label)L.extra.unshift(d.label);out.push(L)}
+ // LLC clusters: the committee's (and its candidate's) side (llc), each LLC's side (llcm)
+ const llc=new Map();
+ for(const r in p){const q=p[r];if(!q.llc)continue;for(const x of q.llc[2]){const k=x[0]+'|'+x[1];let o=llc.get(k);if(!o)llc.set(k,o={cmte:x[0],date:x[1],n:x[2],total:x[3],fid:x[4],refs:x[5]||[],cand:null,also:[]});if(+r!==x[0])o.cand=+r}}
+ for(const r in p){const q=p[r];if(!q.llcm)continue;for(const x of q.llcm[2]){const k=x[0]+'|'+x[1];let o=llc.get(k);if(!o)llc.set(k,o={cmte:x[0],date:x[1],n:x[2],total:x[3],fid:x[4],refs:[],cand:null,also:[]});if(!o.refs.some(z=>z[0]===+r)&&!o.also.includes(+r))o.also.push(+r)}}
+ for(const t of top.llc||[]){const k=t[0]+'|'+t[1];if(!llc.has(k)&&t[0]!=null)llc.set(k,{cmte:t[0],date:t[1],n:t[2],total:t[3],fid:null,refs:[],cand:null,also:[]})}
+ for(const d of llc.values()){if(d.cmte==null)continue;const L=mk('llc',`llc:${d.cmte}:${d.date}`,d,{amt:d.total,date:d.date||0});if(d.date)L.years.add(Math.floor(d.date/1e4));if(d.fid)L.fids.push(d.fid);
+  L.rows=[d.cmte,d.cand,...d.refs.map(z=>z[0]),...d.also.slice(0,6)].filter(x=>typeof x==='number');L.extra=d.refs.map(z=>z[0]).filter(x=>typeof x==='string');out.push(L)}
+ // hidden-donor money
+ for(const r in p){const q=p[r];if(q.dm){const [n,dark,src,tot,dir,via]=q.dm;const d={cmte:+r,n,dark,src:src||[],tot,dir,via};const L=mk('dm',`dm:${r}`,d,{amt:dark});L.rows=[+r,...d.src.slice(0,6).map(z=>z[0])].filter(x=>typeof x==='number');out.push(L)}
+  if(q.dmi){const [n,dark,src,tot]=q.dmi;const d={cand:+r,n,dark,src:src||[],tot};const L=mk('dmi',`dmi:${r}`,d,{amt:dark});L.rows=[+r,...d.src.slice(0,5).map(z=>z[0])].filter(x=>typeof x==='number');out.push(L)}}
+ return out}
+function buildTopics(T){const map=new Map(),out=[];TOPICS=T.topics||[];for(const t of TOPICS){TOPIC[t.id]=t;
+  for(const b of t.bills||[]){if(b.b!=null)addTo(TB,b.b,t.id);for(const e of [...(b.si||[]),...(b.oi||[]),...(b.li||[])])if(e!=null)addTo(TI,e,t.id)}
+  for(const x of t.lawmakers||[])for(const z of x[6]||[])if(z[0]!=null)addTo(TI,z[0],t.id);
+  for(const g of t.groups||[]){if(g[0]==null)continue;const tags=g[4]||[];for(const tg of tags)addTo(TAG,g[0],tg);if(tags.some(tg=>(t.industry||[]).includes(tg)))addTo(TI,g[0],t.id)}
+  for(const x of t.leads||[]){const k=x.k==='employees'?`employees:${t.id}:${x.c}`:`${x.k}:${x.c??'n'}:${x.b??'n'}:${x.v??''}`;let L=map.get(k);if(L){L.topics.add(t.id);continue}
+   if(!TOPK[x.k])continue;L=mk('tp.'+x.k,'tp.'+k,x,{amt:x.k==='split'?null:(x.amt??null)});L.topics.add(t.id);L.t0=t.id;
+   if(x.k==='late'&&x.vd){L.date=x.vd;L.years.add(Math.floor(x.vd/1e4))}
+   const fr=(a)=>(a||[]).map(z=>Array.isArray(z)?z[0]:z);
+   L.rows=[x.c,x.b,...fr(x.s),...fr(x.o),...fr(x.from),...fr(x.from_s),...fr(x.from_o)].filter(v=>typeof v==='number');
+   if(x.k==='split')L.s0=-((x.s||[]).length+(x.o||[]).length);if(x.k==='employees')L.extra=(x.emp||[]).map(e=>e[0]);
+   map.set(k,L);out.push(L)}}
+ return out}
+function buildX(P){const p=P.p||{},X=P.x||{},out=[];const keys=new Set(Object.keys(X));for(const r in p)for(const k in p[r])if(k.startsWith('x.'))keys.add(k.slice(2));
+ for(const key of keys){const xk='x.'+key,groups=new Map(),solo=[];
+  for(const r in p){const v=p[r][xk];if(!v)continue;const rows=v[2]||[];rows.forEach((row,i)=>{if(!Array.isArray(row))return;const [text,fid,other,amt]=row;const subj=+r;
+   const d={subj,text:String(text??''),fid:fid??null,other:typeof other==='number'?other:null,amt:typeof amt==='number'?amt:null};
+   if(d.other!=null&&d.other!==subj){const a=Math.min(subj,d.other),b=Math.max(subj,d.other);const gk=`${a}|${b}|${d.fid}|${d.amt}|${billSig(d.text)}`;let g=groups.get(gk);if(!g)groups.set(gk,g={a,b,A:[],B:[]});(subj===a?g.A:g.B).push(d)}
+   else solo.push(d)})}
+  const kept=[];
+  for(const g of groups.values()){const keepA=g.A.length>=g.B.length;const K=keepA?g.A:g.B,O=keepA?g.B:g.A;K.forEach((d,i)=>{if(O[i])d.alt=O[i].text;d.gid=`${g.a}|${g.b}|${d.fid}|${d.amt}|${billSig(d.text)}|${i}`;kept.push(d)})}
+  for(const d of solo){d.gid=`${d.subj}|${d.fid}|${d.amt}|${d.text}`;kept.push(d)}
+  const idx=new Map();const ix=(r,a,d)=>{const k=r+'|'+a;let l=idx.get(k);if(!l)idx.set(k,l=[]);l.push(d)};
+  for(const d of kept){if(d.amt==null)continue;ix(d.subj,d.amt,d);if(d.other!=null)ix(d.other,d.amt,d)}
+  const top=(X[key]&&X[key].top)||[];const ntop=top.length;
+  const leads=kept.map(d=>{const L=mk(xk,`${xk}:${hash64(d.gid)}`,d,{amt:d.amt});L.rows=[d.subj,d.other].filter(x=>typeof x==='number');if(d.fid)L.fids.push(d.fid);
+   L.date=textDate(d.text);L.years=textYears(d.text);return L});
+  const byD=new Map(leads.map(L=>[L.d,L]));
+  top.forEach((t,i)=>{if(!Array.isArray(t))return;const [row,amt,text]=t;const m=(idx.get(row+'|'+amt)||[]).filter(d=>!byD.get(d).topRank&&byD.get(d).topRank!==0);
+   if(m.length===1){const L=byD.get(m[0]);L.d.sum=String(text??'');L.topRank=i;return}
+   const sig=billSig(text);const v=(p[String(row)]||{})[xk];let ev=((v&&v[2])||[]).filter(Array.isArray).map(z=>({text:String(z[0]??''),fid:z[1]??null,other:typeof z[2]==='number'?z[2]:null,amt:typeof z[3]==='number'?z[3]:null}));
+   if(sig){const s=sig.split(',');const f=ev.filter(e=>s.some(b=>e.text.includes(b)));if(f.length)ev=f}
+   ev=ev.map((e,j)=>[e,j,FLAG_TEXT.test(e.text)?1:0]).sort((a,b)=>a[2]-b[2]||a[1]-b[1]).map(x=>x[0]);
+   const d={subj:typeof row==='number'?row:null,text:String(text??''),sum:String(text??''),amt:typeof amt==='number'?amt:null,ev,isSum:true};
+   const L=mk(xk,`${xk}:s${hash64(row+'|'+amt+'|'+text)}`,d,{amt:d.amt,topRank:i});L.rows=[d.subj].filter(x=>typeof x==='number');L.erows=[...new Set(ev.map(e=>e.other).filter(x=>typeof x==='number'))];
+   L.fids=[...new Set(ev.map(e=>e.fid).filter(Boolean))];L.date=Math.max(textDate(d.text),...ev.map(e=>textDate(e.text)));L.years=textYears(d.text);for(const e of ev)for(const y of textYears(e.text))L.years.add(y);leads.push(L)});
+  leads.forEach(L=>{L.ntop=ntop;out.push(L)})}
+ return out}
+function rankAll(){const by=new Map();for(const L of LEADS){let a=by.get(L.type);if(!a)by.set(L.type,a=[]);a.push(L)}
+ for(const [t,a] of by){const T=TY[t];if(!T)continue;
+  if(t.startsWith('x.'))a.sort((x,y)=>((x.topRank??1e9)-(y.topRank??1e9))||((y.amt??-1)-(x.amt??-1)));
+  else a.sort((x,y)=>((x.s0||0)-(y.s0||0))||((y.amt??-1)-(x.amt??-1)));
+  a.forEach((L,i)=>{L.rank=T.kind?i*TOPK_ORDER.length+TOPK_ORDER.indexOf(T.kind):i});T.count=a.length;T.total=a.reduce((s,L)=>s+(L.amt||0),0)}}
+function linkTopics(L){for(const r of L.rows){const b=TB.get(r);if(b)for(const t of b)L.topics.add(t);const i=TI.get(r);if(i)for(const t of i)L.topics.add(t);const g=TAG.get(r);if(g)for(const t of g)L.tags.add(t)}}
+
+// ---------- chambers of commerce and Bollinger are never featured ----------
+const FLAG_NAME=/calchamber|\bchambers?\b(?!\s+for\s)|bollinger/i,FLAG_TEXT=/\bchambers? of commerce\b|calchamber|\bchamber ?pac\b|bollinger/i;
+// A lead is flagged when a name on its face, or its own text, is a chamber of commerce or Bollinger. While names are
+// still loading, partialFlag() looks at the names loaded so far, so a card is dropped before such a name is ever shown.
+const rowFlag=r=>{if(M&&(r===M.bollinger_firm||r===M.bollinger_person))return true;const e=ent(r);return!!e&&(e[0]==='p'||e[0]==='k'||e[0]==='l'?/bollinger/i.test(e[1]):FLAG_NAME.test(e[1]))};
+function textFlag(L){if(L._tf!==undefined)return L._tf;const d=L.d||{};return L._tf=L.extra.some(s=>FLAG_TEXT.test(String(s))||/bollinger/i.test(String(s)))||[d.text,d.alt,d.sum].some(t=>typeof t==='string'&&FLAG_TEXT.test(t))}
+const partialFlag=L=>textFlag(L)||L.rows.some(rowFlag);
+function flagOf(L){if(L._fl!==undefined)return L._fl;const f=partialFlag(L);if(resolved(L))L._fl=f;return f}
+const resolved=L=>NAMES_DONE||NAMES_FAILED||L.maxRow<ROWS_DONE;
+
+// ---------- headlines ----------
+const money2=(F,a)=>(a||[]).map(z=>F.n(z[0])+' '+short(z[1])).join(', ');
+const W=()=>WINDOW;
+function head(L,F){const d=L.d,t=L.type;switch(t){
+ case 'vm':return`${F.n(d.donor)} gave ${F.n(d.cand)} ${usd(d.total)} in ${plural(d.n||0,'gift')} that landed within ${W()} days of the lawmaker's votes on ${plural(d.nb||0,'bill')} the donor lobbied on or took a side on.${d.na?` ${d.na===d.nb?(d.nb===1?'The vote':'Every one of those votes'):num(d.na)+' of those votes'} went the donor's way.`:''}`;
+ case 'sv':return`${F.n(d.cand)}'s campaign paid ${F.n(d.vendor)} ${usd(d.camp)}, and outside groups spending to help the same candidate paid that vendor ${d.part?'at least ':''}${usd(d.ie)}.`;
+ case 'bu':return`On ${ymdTxt(d.date)||'one day'}, ${num(d.n)} people who named ${d.emp!=null?F.n(d.emp):F.t(tc(d.label||'the same employer'))} as their employer each gave $500 or more to ${F.n(d.subj)}${d.cmte!=null&&d.cmte!==d.subj?` (through ${F.n(d.cmte)})`:''}: ${usd(d.total)} in all.`;
+ case 'llc':return`On ${ymdTxt(d.date)||'one day'}, ${num(d.n)} differently named LLCs gave ${F.n(d.cmte)} ${usd(d.total)}${d.cand!=null?`; it is a committee controlled by ${F.n(d.cand)}`:''}.`;
+ case 'dm':return`About ${usd(d.dark)} of the ${usd(d.tot)} that ${F.n(d.cmte)} took in (${pct(d.dark,d.tot)}) traces back to nonprofits that don't have to name their donors${d.dir||d.via?': ':''}${d.dir?usd(d.dir)+' straight from them':''}${d.dir&&d.via?' and ':''}${d.via?'about '+usd(d.via)+' through committees they fund':''}.`;
+ case 'dmi':return`Outside groups spent ${usd(d.tot)} to help ${F.n(d.cand)}; about ${usd(d.dark)} of it traces back to nonprofits that don't have to name their donors.`;
+ case 'tp.split':{const tp=TOPIC[L.t0],lab=tp&&(tp.industry_labels||[]).length?` (${tp.industry_labels.join(' or ').toLowerCase()})`:'';return`${F.n(d.b)}: companies in the same industry${F.t(lab)} took opposite sides. For: ${(d.s||[]).map(r=>F.n(r)).join(', ')||'none listed'}. Against: ${(d.o||[]).map(r=>F.n(r)).join(', ')||'none listed'}.`}
+ case 'tp.rival':return`${F.n(d.c)} voted ${VOTE[d.v]||d.v} on ${F.n(d.b)}, the side taken by ${money2(F,d.from)}, and has taken ${usd(d.amt)} from them${d.other?`, and ${usd(d.other)} from the companies on the other side`:''}.`;
+ case 'tp.sponsor':return`${(d.from||[]).map(f=>F.n(f[0])).join(', ')} sponsored ${F.n(d.b)} and gave its author, ${F.n(d.c)}, ${usd(d.amt)}.`;
+ case 'tp.late':return`${F.n(d.c)} voted ${VOTE[d.v]||d.v} on ${F.n(d.b)} on ${ymdTxt(d.vd)}. Within ${LATE} days of that vote: ${(d.from||[]).map(f=>`${F.n(f[0])} gave ${short(f[1])} ${gapTxt(f[2])} the vote (it ${f[3]==='s'?'supported':'opposed'} the bill)`).join('; ')}.`;
+ case 'tp.author':return`${F.n(d.c)} authored ${F.n(d.b)} and took ${usd(d.sup)} from groups that supported it${(d.from_s||[]).length?` (${money2(F,d.from_s)})`:''} and ${usd(d.opp)} from groups that opposed it${(d.from_o||[]).length?` (${money2(F,d.from_o)})`:''}.`;
+ case 'tp.against':return`${F.n(d.c)} voted ${VOTE[d.v]||d.v} on ${F.n(d.b)} (${d.y} to ${d.n}), against the side of donors who had given ${usd(d.amt)}: ${money2(F,d.from)}.`;
+ case 'tp.employees':return`${F.n(d.c)} took ${usd(d.amt)} from ${plural(d.people||0,'person','people')} who named ${F.t((d.emp||[]).map(e=>tc(String(e[0]).replace(/\s+/g,' '))).join(', '))} as their employer.`}
+ if(t.startsWith('x.'))return F.t(soft(d.sum||d.text));return''}
+function sub(L,F){const d=L.d;switch(L.type){
+ case 'vm':{const b=d.bills[0];if(!b)return'';return`Closest: ${usd(b[4])} on ${ymdTxt(b[3])}, ${gapTxt(b[5])} the ${VOTE[b[1]]||''} vote on ${F.n(b[0])} (the donor ${REL[b[6]]||'lobbied on'} it${b[8]?', and the vote went its way':''}).`}
+ case 'sv':return d.ies.length?`Outside groups: ${d.ies.slice(0,4).map(r=>F.n(r)).join(', ')}.`:'';
+ case 'bu':return d.ppl.length?`Givers: ${d.ppl.slice(0,8).map(z=>F.n(z[0])+' '+short(z[1])).join(', ')}${d.ppl.length>8?' and more':''}.`:'';
+ case 'llc':{const a=d.refs.map(z=>F.n(z[0])+(z[1]?' '+short(z[1]):'')+(z[2]?' ('+F.t(z[2])+')':''));if(!a.length&&d.also.length)a.push(...d.also.slice(0,6).map(r=>F.n(r)));return a.length?`LLCs: ${a.join(', ')}${d.n>a.length?' and others':''}.`:''}
+ case 'dm':return d.src.length?`Biggest sources: ${d.src.slice(0,5).map(z=>`${F.n(z[0])} ${short(z[1])} (${z[2]==='v'?'its share, passed through this committee':z[2]==='c6'?'501(c)(6) trade group':'501(c)(4) group'})`).join('; ')}.`:'';
+ case 'dmi':return d.src.length?`Biggest spenders: ${d.src.slice(0,4).map(z=>`${F.n(z[0])} spent ${short(z[1])}, about ${short(z[2])} of it from such groups`).join('; ')}.`:''}
+ return''}
+const isX=L=>L.type.startsWith('x.');
+
+// ---------- state ----------
+const F0={q:'',type:'',topic:'',amt:'',year:'',sort:'strong',view:'',id:''};let F={...F0};
+const STORE='caLeadsBoard.v1';let ST={stars:{},ui:{}},STORE_OK=true;
+function loadStore(){try{const s=localStorage.getItem(STORE);if(s){const o=JSON.parse(s);ST={stars:o.stars||{},ui:o.ui||{}}}}catch(e){STORE_OK=false}}
+function saveStore(){try{localStorage.setItem(STORE,JSON.stringify(ST))}catch(e){STORE_OK=false}$('#storewarn').hidden=STORE_OK;$('#minecount').textContent=Object.keys(ST.stars).length}
+function readHash(){const h=location.hash.replace(/^#/,'');const o={...F0};if(!h)return o;const u=new URLSearchParams(h);for(const k of Object.keys(F0))if(u.has(k))o[k]=u.get(k)||F0[k];return o}
+function writeHash(){const u=new URLSearchParams();for(const k of Object.keys(F0))if(F[k]&&F[k]!==F0[k])u.set(k,F[k]);const s=u.toString();const url=location.pathname+location.search+(s?'#'+s:'');if(url!==location.pathname+location.search+location.hash)try{history.replaceState(null,'',url)}catch(e){}}
+const featuring=()=>F.sort==='strong'&&!F.q&&F.view!=='mine'&&!F.id;
+
+// ---------- names involved, filings, snapshots ----------
+function namesOf(L){const seen=new Set(),out=[];for(const r of L.rows){if(seen.has(r))continue;seen.add(r);out.push(r)}return out}
+function filingsOf(L){const out=[],seen=new Set();for(const f of L.fids){const i=fidInfo(f);if(i&&!seen.has(i.label)){seen.add(i.label);out.push(i)}}return out}
+const whyOf=L=>(TY[L.type]||{}).whyCard||'';
+function nkOf(L){const n=namesOf(L).map(r=>ent(r)).filter(Boolean).map(e=>e[1].toLowerCase()).sort();return[L.type,L.amt??'',L.date||'',...n,...L.extra.map(s=>String(s).toLowerCase())].join('|')}
+function info(L){const T=TY[L.type]||{};return{v:1,id:L.id,type:L.type,typeTitle:T.title||L.type,head:head(L,FP),sub:sub(L,FP),amt:L.amt,amtLabel:T.amt||'',date:L.date||0,years:[...L.years].sort(),
+ names:namesOf(L).map(r=>({r,name:nameTxt(r,'x'),kind:kindOf(r),url:known(r)?exAbs(r):''})),extra:L.extra.map(s=>nice(String(s))),
+ filings:filingsOf(L).map(f=>({label:f.label,url:f.url})),evidence:(L.d.ev||[]).map(e=>({text:soft(e.text),filing:fidInfo(e.fid),name:known(e.other)?nameTxt(e.other,'x'):'',url:known(e.other)?exAbs(e.other):''})),why:whyOf(L),topics:[...L.topics].map(t=>TOPIC[t]?TOPIC[t].title:t),built:BUILT,nk:NAMES_DONE?nkOf(L):''}}
+function star(L,on){const was=ST.stars[L.id];if(on){ST.stars[L.id]={at:Date.now(),note:was?was.note:'',snap:info(L)}}else delete ST.stars[L.id];saveStore()}
+function refreshSnaps(){let ch=false;for(const id in ST.stars){const L=BYID.get(id);if(L){ST.stars[id].snap=info(L);ch=true}}
+ // a rebuild can renumber rows: re-attach saved leads by their names, amount and date
+ const lost=Object.keys(ST.stars).filter(id=>!BYID.has(id)&&ST.stars[id].snap&&ST.stars[id].snap.nk);if(lost.length){const want=new Map(lost.map(id=>[ST.stars[id].snap.nk,id]));
+  for(const L of LEADS){if(!want.size)break;if(ST.stars[L.id])continue;const k=nkOf(L);const id=want.get(k);if(id){const s=ST.stars[id];delete ST.stars[id];ST.stars[L.id]={at:s.at,note:s.note,snap:info(L)};want.delete(k);ch=true}}}
+ if(ch)saveStore()}
+
+// ---------- search, filter, sort ----------
+function sOf(L){if(L.s&&(L.sFull||!resolved(L)))return L.s;const T=TY[L.type]||{};
+ const parts=[head(L,FP),sub(L,FP),T.title,...namesOf(L).map(r=>{const e=ent(r);return e?e[1]+' '+(e[2]||''):''}),...L.extra,...[...L.topics].map(t=>TOPIC[t]?TOPIC[t].title:''),...L.fids,L.d.alt||'',L.d.text&&L.d.sum?L.d.text:'',...(L.d.ev||[]).map(e=>e.text+' '+(known(e.other)&&ent(e.other)?ent(e.other)[1]:''))];
+ L.s=parts.join(' \u0001 ').toLowerCase();L.sFull=resolved(L);return L.s}
+const AMT={lt10k:a=>a!=null&&a>0&&a<1e4,'10k':a=>a>=1e4&&a<1e5,'100k':a=>a>=1e5&&a<1e6,'1m':a=>a>=1e6};
+let QT=[];
+function match(L){if(F.id)return L.id===F.id;if(F.view==='mine'&&!ST.stars[L.id])return false;
+ if(F.type){if(F.type==='tp'?!L.type.startsWith('tp.'):F.type==='x'?!isX(L):L.type!==F.type)return false}
+ if(F.topic){const k=F.topic.slice(0,2),v=F.topic.slice(2);if(k==='t:'?!L.topics.has(v):k==='i:'?!L.tags.has(v):!L.topics.has(F.topic)&&!L.tags.has(F.topic))return false}
+ if(F.amt&&AMT[F.amt]&&!AMT[F.amt](L.amt))return false;
+ if(F.year&&!L.years.has(+F.year))return false;
+ if(QT.length){const s=sOf(L);for(const t of QT)if(!s.includes(t))return false}return true}
+const dkey=L=>L.date||(L.years.size?Math.max(...L.years)*10000:0);
+const ORD={};
+function order(mode){const key=mode+(mode==='strong'&&featuring()?'f':'');if(ORD[key])return ORD[key];const a=LEADS.slice();
+ const go=L=>TY[L.type].go;
+ if(mode==='strong'){const dem=key.endsWith('f')&&(NAMES_DONE||NAMES_FAILED);a.sort((x,y)=>(dem?(flagOf(x)-flagOf(y)):0)||(x.rank-y.rank)||(go(x)-go(y)))}
+ else if(mode==='amount')a.sort((x,y)=>((y.amt??-1)-(x.amt??-1))||(x.rank-y.rank));
+ else if(mode==='new'||mode==='old'){const s=mode==='new'?-1:1;a.sort((x,y)=>{const p=dkey(x),q=dkey(y);if(!p||!q)return(q?1:0)-(p?1:0);return s*(p-q)||(x.rank-y.rank)})}
+ else a.sort((x,y)=>(go(x)-go(y))||(x.rank-y.rank));return ORD[key]=a}
+const clearOrders=()=>{for(const k in ORD)delete ORD[k]};
+
+// ---------- rendering ----------
+const PAGE=30;let VIEW=[],VI=0,SHOWN=0,TARGET=PAGE,dirty=false;
+function topicChips(L){const ts=[...L.topics].slice(0,3).filter(t=>TOPIC[t]);return ts.map(t=>`<button type="button" class="tchip" data-topic="t:${esc(t)}" title="Show only leads tied to this topic">${esc(TOPIC[t].title)}</button>`).join('')}
+function card(L){if(featuring()&&!(NAMES_DONE||NAMES_FAILED)&&partialFlag(L))return'';const T=TY[L.type]||{title:L.type,c:'--org'},on=!!ST.stars[L.id],s=sub(L,FH),fl=filingsOf(L);const names=namesOf(L);
+ const nm=names.slice(0,10).map(r=>`${FH.n(r,'c')}${known(r)?` <span class="k" data-kr="${r}">${esc(kindOf(r))}</span>`:''}`);if(L.extra.length)nm.push(...L.extra.slice(0,4).map(x=>`<span>${esc(nameTxt(String(x),'c'))}</span>`));
+ const more=names.length>10?` <span class="k">and ${names.length-10} more</span>`:'';
+ const dt=L.date&&!isX(L)?`<span>${esc(T.dt?T.dt[0].toUpperCase()+T.dt.slice(1)+': ':'')}${ymdTxt(L.date)}</span>`:'';
+ const amt=L.amt!=null&&L.amt>0?`<span class="amt"><b>${usd(L.amt)}</b>${T.amt?`<span>${esc(T.amt)}</span>`:''}</span>`:'';
+ const fil=fl.length?`<span class="fl">${fl.length>1?'Filings':'Filing'}: ${fl.slice(0,5).map(f=>f.url?`<a href="${esc(f.url)}" target="_blank" rel="noopener" title="${esc(f.label)}">${esc(f.short)} ↗</a>`:esc(f.label)).join(' · ')}${fl.length>5?` <span class="k">+${fl.length-5} more</span>`:''}</span>`:`<span class="k">No single filing; open a name to see the records.</span>`;
+ const ev=L.d.ev&&L.d.ev.length?`<details class="ev"><summary>The ${plural(L.d.ev.length,'record')} behind this</summary><ul>${L.d.ev.map(e=>{const f=fidInfo(e.fid);return`<li>${esc(soft(e.text))}${f?(f.url?` <a href="${esc(f.url)}" target="_blank" rel="noopener">${esc(f.short)} ↗</a>`:' '+esc(f.label)):''}${known(e.other)?` <span class="k">· open</span> ${FH.n(e.other,'c')}`:''}</li>`}).join('')}</ul></details>`:'';
+ const note=on?`<div class="notebox"><label for="n-${esc(L.id)}">Your note (kept in this browser)</label><textarea id="n-${esc(L.id)}" class="nt" data-id="${esc(L.id)}" placeholder="What to check, who to call, where it fits in the video…">${esc(ST.stars[L.id].note||'')}</textarea></div>`:'';
+ return`<article class="lc${F.id===L.id?' hl':''}" style="--c:var(${T.c})" data-id="${esc(L.id)}"><div class="lh"><div class="tags"><span class="badge">${esc(T.title)}</span>${L.d.isSum?'<span class="sum" title="Adds up several records about one name">Summary</span>':''}${topicChips(L)}</div><button type="button" class="star" data-star="${esc(L.id)}" aria-pressed="${on}" aria-label="${on?'Remove from my leads':'Save to my leads'}" title="${on?'Saved. Click to remove.':'Save to my leads'}">${on?'★':'☆'}</button></div>
+ <h3>${head(L,FH)}</h3>${s?`<p class="sub">${s}</p>`:''}<div class="meta">${amt}${dt}${fil}</div>
+ <div class="names"><span class="k">Names:</span> ${nm.join(' · ')}${more}</div>${ev}
+ <p class="why"><b>Could be ordinary:</b> ${esc(whyOf(L))}</p>
+ <div class="acts">${on?'':`<button type="button" data-addnote="${esc(L.id)}">Save and add a note</button>`}<a href="#id=${encodeURIComponent(L.id)}" title="A link that opens just this lead">Link to this lead</a></div>${note}</article>`}
+function snapCard(id){const s=ST.stars[id],v=s.snap||{};const T=TY[v.type]||{title:v.typeTitle||'Saved lead',c:'--org'};
+ const names=(v.names||[]).map(n=>n.url&&n.r!=null?`<a class="nm" href="${esc(exUrl(n.r))}" target="_blank" rel="noopener">${esc(n.name)}</a>${n.kind?` <span class="k">${esc(n.kind)}</span>`:''}`:esc(n.name));
+ const fl=(v.filings||[]).map(f=>f.url?`<a href="${esc(f.url)}" target="_blank" rel="noopener">${esc(f.label)} ↗</a>`:esc(f.label));
+ return`<article class="lc" style="--c:var(${T.c})" data-id="${esc(id)}"><div class="lh"><div class="tags"><span class="badge">${esc(T.title)}</span></div><button type="button" class="star" data-star="${esc(id)}" aria-pressed="true" aria-label="Remove from my leads" title="Saved. Click to remove.">★</button></div>
+ <p class="old">Saved from the data built ${esc(v.built||'earlier')}. It isn't in the current build (rows can change when the data is rebuilt), so this is the copy you saved; the name links may point elsewhere now.</p>
+ <h3>${esc(v.head||'')}</h3>${v.sub?`<p class="sub">${esc(v.sub)}</p>`:''}<div class="meta">${v.amt?`<span class="amt"><b>${usd(v.amt)}</b><span>${esc(v.amtLabel||'')}</span></span>`:''}${v.date?`<span>${ymdTxt(v.date)}</span>`:''}${fl.length?`<span class="fl">${fl.join(' · ')}</span>`:''}</div>
+ ${names.length?`<div class="names"><span class="k">Names:</span> ${names.join(' · ')}</div>`:''}<p class="why"><b>Could be ordinary:</b> ${esc(v.why||'')}</p>
+ <div class="notebox"><label for="n-${esc(id)}">Your note (kept in this browser)</label><textarea id="n-${esc(id)}" class="nt" data-id="${esc(id)}">${esc(s.note||'')}</textarea></div></article>`}
+const snapOnly=()=>Object.keys(ST.stars).filter(id=>!BYID.has(id)).filter(id=>{const v=ST.stars[id].snap||{};if(F.type&&v.type!==F.type&&!(F.type==='tp'&&String(v.type).startsWith('tp.'))&&!(F.type==='x'&&String(v.type).startsWith('x.')))return false;if(QT.length){const s=[v.head,v.sub,v.typeTitle,...(v.names||[]).map(n=>n.name)].join(' ').toLowerCase();return QT.every(t=>s.includes(t))}return true}).sort((a,b)=>ST.stars[b].at-ST.stars[a].at);
+function computeView(){QT=F.q.toLowerCase().split(/\s+/).filter(Boolean);const a=order(F.sort);VIEW=F.id?LEADS.filter(match):a.filter(match);if(F.view==='mine'&&!F.id)VIEW=VIEW.concat(snapOnly())}
+function renderList(keep){if(!LEADS.length&&!Object.keys(ST.stars).length)return;computeView();VI=0;SHOWN=0;TARGET=keep?Math.max(PAGE,TARGET):PAGE;$('#list').innerHTML='';extend();dirty=false}
+function extend(){const box=$('#list');let h='';const feat=featuring();$('#list .ph')?.remove();
+ while(SHOWN<TARGET&&VI<VIEW.length){const L=VIEW[VI];if(typeof L==='string'){h+=snapCard(L);VI++;SHOWN++;continue}
+  if(feat&&!(NAMES_DONE||NAMES_FAILED)&&partialFlag(L)){VI++;continue}h+=card(L);VI++;SHOWN++}
+ if(h)box.insertAdjacentHTML('beforeend',h);
+ if(!VIEW.length)box.innerHTML=F.view==='mine'?`<div class="ph">${Object.keys(ST.stars).length?'None of your saved leads match these filters.':'No saved leads yet. Click the ☆ on any lead to keep it here, add notes, and export them as a research packet.'}</div>`:'<div class="ph">No leads match. Try fewer words, or clear a filter.</div>';
+ const left=VIEW.length-VI;const mb=$('#more');mb.hidden=left<=0;mb.textContent=`Show ${Math.min(PAGE,left)} more (${num(left)} left)`;updCount()}
+function updCount(){const n=VIEW.length,mine=F.view==='mine';let t='';
+ if(F.id)t=VIEW.length?`Showing one lead. <button type="button" data-clear="id">Show all leads</button>`:`That lead isn't in this build of the data. <button type="button" data-clear="id">Show all leads</button>`;
+ else t=`<b>${num(n)}</b> ${mine?'saved ':''}lead${n===1?'':'s'}${n?` · showing ${num(SHOWN)}`:''}${active()?` · <button type="button" data-clear="all">clear filters</button>`:''}`;
+ if(!NAMES_DONE&&!NAMES_FAILED&&QT.length)t+=' · <span>names are still loading, so name searches may miss some leads for a moment</span>';
+ $('#count').innerHTML=t;$('#boardh').textContent=mine?'My leads':F.type&&TY[F.type]?TY[F.type].title:'All leads'}
+const active=()=>!!(F.q||F.type||F.topic||F.amt||F.year||F.sort!=='strong');
+function fillPending(){for(const a of document.querySelectorAll('#list a.nm.pend')){const r=+a.dataset.nr,e=ent(r);if(e||NAMES_DONE||NAMES_FAILED){a.textContent=nameTxt(r,a.dataset.f);a.classList.remove('pend');if(e&&(e[0]==='b'||e[0]==='m'))a.title=clip(e[1],200)}}
+ for(const k of document.querySelectorAll('#list [data-kr]')){if(!k.textContent){const t=kindOf(+k.dataset.kr);if(t)k.textContent=t}}}
+function renderTypes(){const ts=typeList(),main=ts.filter(t=>!t.startsWith('tp.')),tp=ts.filter(t=>t.startsWith('tp.'));
+ $('#types').innerHTML=main.map(t=>{const T=TY[t];const extra=(T.why!==T.whyCard?`<p>${esc(T.why)}</p>`:'')+(T.more?`<p><b>The exact rule:</b> ${esc(T.more)}</p>`:'');return`<div class="ty" style="--c:var(${T.c})"><h3>${esc(T.title)}<small>${plural(T.count,'lead')}</small></h3><p>${esc(T.what)}</p><p class="why"><b>Could be ordinary:</b> ${esc(T.whyCard)}</p>${extra?`<details><summary>More detail</summary>${extra}</details>`:''}<button type="button" class="go" data-type="${esc(t)}">Show these leads</button></div>`}).join('')
+  +(tp.length?`<div class="ty" style="--c:var(--bill)"><h3>From the topic pages<small>${plural(tp.reduce((a,t)=>a+TY[t].count,0),'lead')}</small></h3><p>Industries traced bill by bill: which side each group took, how lawmakers voted, and the money around them.</p><ul class="tk">${tp.map(t=>`<li><button type="button" class="go" data-type="${esc(t)}">${esc(TY[t].title)}</button> <span class="k">${num(TY[t].count)}</span>: ${esc(TY[t].what)}</li>`).join('')}</ul><details><summary>Why each could be ordinary</summary>${tp.map(t=>`<p><b>${esc(TY[t].title)}:</b> ${esc(TY[t].why)}</p>`).join('')}</details><button type="button" class="go" data-type="tp">Show all topic-page leads</button></div>`:'')||'<p class="wait">No patterns in this build.</p>';
+ $('#tlinks').innerHTML=TOPICS.length?`Topic pages in the explorer, industry by industry: ${TOPICS.map(t=>`<a href="${EXPLORER}#topic=${esc(t.id)}">${esc(t.title)}</a>`).join(' ')}`:''}
+function fillSelects(){const ts=typeList(),core=ts.filter(t=>!t.startsWith('tp.')),tp=ts.filter(t=>t.startsWith('tp.'));
+ $('#ftype').innerHTML=`<option value="">All patterns</option><optgroup label="Patterns across all names">${core.map(t=>`<option value="${esc(t)}">${esc(TY[t].title)} (${num(TY[t].count)})</option>`).join('')}</optgroup>${tp.length?`<optgroup label="From the topic pages"><option value="tp">All topic-page leads (${num(tp.reduce((a,t)=>a+TY[t].count,0))})</option>${tp.map(t=>`<option value="${esc(t)}">${esc(TY[t].title)} (${num(TY[t].count)})</option>`).join('')}</optgroup>`:''}`;
+ const tags=new Map();for(const L of LEADS)for(const t of L.tags)tags.set(t,(tags.get(t)||0)+1);const TN=(M&&M.tags)||{};
+ const tcount=new Map();for(const L of LEADS)for(const t of L.topics)tcount.set(t,(tcount.get(t)||0)+1);
+ $('#ftopic').innerHTML=`<option value="">All topics</option>${TOPICS.length?`<optgroup label="Topics (bills and the industry's companies)">${TOPICS.map(t=>`<option value="t:${esc(t.id)}">${esc(t.title)} (${num(tcount.get(t.id)||0)})</option>`).join('')}</optgroup>`:''}${tags.size?`<optgroup label="Industry of a group in the lead">${[...tags].sort((a,b)=>String(TN[a[0]]||a[0]).localeCompare(String(TN[b[0]]||b[0]))).map(([t,n])=>`<option value="i:${esc(t)}">${esc(clip(String(TN[t]||t).replace(/:.*$/,''),48))} (${num(n)})</option>`).join('')}</optgroup>`:''}`;
+ fillYears();syncControls()}
+function fillYears(){const ys=new Set();for(const L of LEADS)for(const y of L.years)if(y>=1990&&y<=2030)ys.add(y);const cur=F.year;$('#fyear').innerHTML=`<option value="">Any year</option>${[...ys].sort((a,b)=>b-a).map(y=>`<option>${y}</option>`).join('')}`;if(cur&&!ys.has(+cur))$('#fyear').insertAdjacentHTML('beforeend',`<option>${esc(cur)}</option>`);$('#fyear').value=cur}
+function syncControls(){$('#q').value!==F.q&&document.activeElement!==$('#q')&&($('#q').value=F.q);for(const [id,k] of [['#ftype','type'],['#ftopic','topic'],['#famt','amt'],['#fyear','year'],['#fsort','sort']]){const s=$(id);s.value=F[k];if(s.value!==F[k]&&F[k]){s.insertAdjacentHTML('beforeend',`<option value="${esc(F[k])}">${esc(F[k])}</option>`);s.value=F[k]}}
+ $('#minebtn').setAttribute('aria-pressed',F.view==='mine');$('#minebar').hidden=F.view!=='mine'}
+function setF(o,scroll){Object.assign(F,o);writeHash();syncControls();renderList();if(scroll)$('#board').scrollIntoView({behavior:'smooth',block:'start'})}
+
+// ---------- export ----------
+function packetItems(){const ids=[],seen=new Set();const add=id=>{if(!seen.has(id)&&ST.stars[id]){seen.add(id);ids.push(id)}};if(F.view==='mine')for(const x of VIEW)add(typeof x==='string'?x:x.id);
+ Object.keys(ST.stars).sort((a,b)=>ST.stars[a].at-ST.stars[b].at).forEach(add);
+ return ids.map(id=>{const s=ST.stars[id],L=BYID.get(id),v=L?info(L):(s.snap||{});return{...v,id,note:s.note||'',at:s.at,live:!!L}})}
+function mdEsc(s){return String(s??'').replace(/([\\`*_[\]<>|])/g,'\\$1')}
+const mdUrl=u=>String(u).replace(/\(/g,'%28').replace(/\)/g,'%29').replace(/ /g,'%20');
+function toMarkdown(items){const now=new Date();const d=`${now.getMonth()+1}/${now.getDate()}/${now.getFullYear()}`;
+ let o=`# Leads packet: ${items.length} lead${items.length===1?'':'s'}\n\nExported ${d} from the California political money leads board${BUILT?` (data built ${BUILT})`:''}. **These are leads to check, not proof.** Read each filing before saying anything about it on camera.\n`;
+ items.forEach((v,i)=>{o+=`\n## ${i+1}. ${mdEsc(v.typeTitle)}\n\n${mdEsc(v.head)}\n`;if(v.sub)o+=`\n${mdEsc(v.sub)}\n`;o+='\n';
+  if(v.amt)o+=`- **Amount:** ${usd(v.amt)}${v.amtLabel?` (${mdEsc(v.amtLabel)})`:''}\n`;if(v.date)o+=`- **Date:** ${ymdTxt(v.date)}\n`;else if(v.years&&v.years.length)o+=`- **Years:** ${v.years.join(', ')}\n`;
+  if(v.names&&v.names.length)o+=`- **Names:** ${v.names.map(n=>n.url?`[${mdEsc(n.name)}](${mdUrl(n.url)})${n.kind?` (${mdEsc(n.kind.toLowerCase())})`:''}`:mdEsc(n.name)).join('; ')}\n`;
+  if(v.extra&&v.extra.length)o+=`- **Also named:** ${v.extra.map(mdEsc).join('; ')}\n`;
+  if(v.filings&&v.filings.length)o+=`- **Filing${v.filings.length>1?'s':''}:** ${v.filings.map(f=>f.url?`[${mdEsc(f.label)}](${mdUrl(f.url)})`:mdEsc(f.label)).join('; ')}\n`;
+  if(v.evidence&&v.evidence.length)o+=`- **Records behind it:**\n${v.evidence.map(e=>`  - ${mdEsc(e.text)}${e.filing&&e.filing.url?` ([${mdEsc(e.filing.short||'filing')}](${mdUrl(e.filing.url)}))`:''}${e.url?` (explorer: [${mdEsc(e.name)}](${mdUrl(e.url)}))`:''}`).join('\n')}\n`;
+  if(v.topics&&v.topics.length)o+=`- **Topics:** ${v.topics.map(mdEsc).join(', ')}\n`;
+  o+=`- **Could be ordinary:** ${mdEsc(v.why)}\n- **My notes:** ${v.note.trim()?mdEsc(v.note.trim()).replace(/\n/g,'  \n  '):'(none yet)'}\n`;if(!v.live)o+=`- _Saved from an earlier build of the data (${mdEsc(v.built||'unknown')})._\n`});return o}
+function toCSV(items){const q=s=>{s=String(s??'');if(/^[=+\-@\t\r]/.test(s))s="'"+s;return'"'+s.replace(/"/g,'""')+'"'};
+ const rows=[['Pattern','Lead','Detail','Amount','What the amount is','Date','Names','Explorer links','Filings','Filing links','Could be ordinary','My notes','Topics','Saved on','Data built','Lead id']];
+ for(const v of items)rows.push([v.typeTitle,v.head,v.sub,v.amt??'',v.amtLabel,v.date?ymdTxt(v.date):(v.years||[]).join(' '),(v.names||[]).map(n=>n.name+(n.kind?` (${n.kind.toLowerCase()})`:'')).concat(v.extra||[]).join('; '),(v.names||[]).map(n=>n.url).filter(Boolean).join(' '),
+  (v.filings||[]).map(f=>f.label).join('; '),(v.filings||[]).map(f=>f.url).filter(Boolean).concat((v.evidence||[]).map(e=>e.filing&&e.filing.url).filter(Boolean)).filter((x,i,a)=>a.indexOf(x)===i).join(' '),v.why,v.note,(v.topics||[]).join('; '),new Date(v.at).toISOString().slice(0,10),v.built||'',v.id]);
+ return'﻿'+rows.map(r=>r.map((c,i)=>typeof c==='number'?String(c):q(c)).join(',')).join('\r\n')}
+function download(name,text,type){try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000);toast(`Downloaded ${name}. If nothing appeared, use "Copy Markdown" or "Show the packet".`)}catch(e){showPacket(text)}}
+function showPacket(text){const t=$('#extext');t.value=text;t.hidden=false;$('#exshow').setAttribute('aria-expanded','true');$('#exshow').textContent='Hide the packet';t.focus();t.select()}
+const stamp=()=>new Date().toISOString().slice(0,10);
+function needItems(){const it=packetItems();if(!it.length){toast('Save some leads first: click the ☆ on a lead.');return null}return it}
+
+// ---------- toast ----------
+let toastT;function toast(msg,undo){const t=$('#toast');t.innerHTML=`<span>${esc(msg)}</span>${undo?'<button type="button" id="undo">Undo</button>':''}`;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>t.hidden=true,undo?7000:4000);if(undo)$('#undo').onclick=()=>{undo();t.hidden=true}}
+
+// ---------- events ----------
+let qT;$('#q').addEventListener('input',e=>{clearTimeout(qT);qT=setTimeout(()=>setF({q:e.target.value.trim(),id:''}),180)});
+$('#q').addEventListener('keydown',e=>{if(e.key==='Enter'){clearTimeout(qT);setF({q:e.target.value.trim(),id:''})}});
+for(const [id,k] of [['#ftype','type'],['#ftopic','topic'],['#famt','amt'],['#fyear','year'],['#fsort','sort']])$(id).addEventListener('change',e=>setF({[k]:e.target.value,id:''}));
+$('#reset').onclick=()=>{$('#q').value='';setF({...F0,view:F.view})};
+$('#minebtn').onclick=()=>setF({view:F.view==='mine'?'':'mine',id:''},true);
+$('#more').onclick=()=>{TARGET+=PAGE;extend()};
+$('#types').addEventListener('click',e=>{const b=e.target.closest('[data-type]');if(b)setF({type:b.dataset.type,id:'',view:''},true)});
+$('#count').addEventListener('click',e=>{const b=e.target.closest('[data-clear]');if(!b)return;if(b.dataset.clear==='id')setF({id:''});else{$('#q').value='';setF({...F0,view:F.view})}});
+$('#list').addEventListener('click',e=>{const s=e.target.closest('[data-star]');if(s){const id=s.dataset.star,L=BYID.get(id);
+  if(ST.stars[id]){const keep=ST.stars[id];delete ST.stars[id];saveStore();redrawCard(id);toast('Removed from your leads.',()=>{ST.stars[id]=keep;saveStore();redrawCard(id)})}
+  else if(L){star(L,true);redrawCard(id)}return}
+ const n=e.target.closest('[data-addnote]');if(n){const L=BYID.get(n.dataset.addnote);if(L){star(L,true);redrawCard(L.id);const t=document.getElementById('n-'+L.id);if(t)t.focus()}return}
+ const tp=e.target.closest('[data-topic]');if(tp){setF({topic:tp.dataset.topic,id:''},true)}});
+function redrawCard(id){const el=[...document.querySelectorAll('#list article.lc')].find(a=>a.dataset.id===id);const L=BYID.get(id);
+ if(el){if(L){el.outerHTML=card(L)}else if(ST.stars[id])el.outerHTML=snapCard(id);else if(F.view==='mine')el.remove()}if(F.view==='mine')updCount()}
+let nT=new Map();$('#list').addEventListener('input',e=>{const t=e.target.closest('textarea.nt');if(!t)return;const id=t.dataset.id;clearTimeout(nT.get(id));nT.set(id,setTimeout(()=>{if(ST.stars[id]){ST.stars[id].note=t.value;saveStore()}},350))});
+$('#list').addEventListener('focusout',e=>{const t=e.target.closest&&e.target.closest('textarea.nt');if(!t)return;const id=t.dataset.id;if(ST.stars[id]&&ST.stars[id].note!==t.value){ST.stars[id].note=t.value;saveStore()}if(dirty)setTimeout(()=>{if(!document.activeElement||!document.activeElement.closest||!document.activeElement.closest('textarea.nt'))renderList()},0)});
+$('#exmd').onclick=()=>{const it=needItems();if(it)download(`leads-${stamp()}.md`,toMarkdown(it),'text/markdown;charset=utf-8')};
+$('#excsv').onclick=()=>{const it=needItems();if(it)download(`leads-${stamp()}.csv`,toCSV(it),'text/csv;charset=utf-8')};
+$('#excopy').onclick=async()=>{const it=needItems();if(!it)return;const md=toMarkdown(it);try{await navigator.clipboard.writeText(md);toast(`Copied ${plural(it.length,'lead')} as Markdown.`)}catch(e){showPacket(md);toast('Copying was blocked here; the packet is shown below, selected, ready to copy.')}};
+$('#exshow').onclick=()=>{const t=$('#extext');if(!t.hidden){t.hidden=true;$('#exshow').setAttribute('aria-expanded','false');$('#exshow').textContent='Show the packet';return}const it=packetItems();showPacket(it.length?toMarkdown(it):'No saved leads yet.')};
+$('#explain>summary').addEventListener('click',()=>setTimeout(()=>{ST.ui.explain=$('#explain').open?1:0;saveStore()},0));
+window.addEventListener('hashchange',()=>{const o=readHash();if(Object.keys(F0).some(k=>o[k]!==F[k])){F=o;syncControls();renderList();if(F.id)$('#board').scrollIntoView({block:'start'})}});
+window.addEventListener('storage',e=>{if(e.key!==STORE)return;loadStore();$('#minecount').textContent=Object.keys(ST.stars).length;if(F.view==='mine')renderList()});
+
+// ---------- boot ----------
+function stats(){const n=LEADS.length,ts=typeList().length;$('#stats').innerHTML=`<span><b>${num(n)}</b>leads</span><span><b>${ts}</b>kinds of pattern</span>${TOPICS.length?`<span><b>${TOPICS.length}</b>topics</span>`:''}${BUILT?`<span class="wait">Data built ${esc(BUILT)}</span>`:''}`}
+let tickPending=false;
+function onTick(){const pc=Math.min(100,100*ROWS_DONE/(M.n||1));$('#progfill').style.width=pc.toFixed(1)+'%';$('#progbar').setAttribute('aria-valuenow',Math.round(pc));$('#progtxt').textContent=`Loading names: ${Math.round(pc)}%`;
+ if(featuring()){let drop=0;for(const el of document.querySelectorAll('#list article.lc')){const L=BYID.get(el.dataset.id);if(L&&partialFlag(L)){el.remove();drop++}}if(drop){SHOWN-=drop;updCount()}}
+ fillPending();if(SHOWN<TARGET&&VI<VIEW.length)extend()}
+function namesDone(){NAMES_DONE=!NAMES_FAILED;if(!NAMES_FAILED)$('#prog').hidden=true;else $('#progbar').hidden=true;
+ // bill sessions give the topic leads their years; bill numbers in the newer patterns' text link them to topics
+ const label=new Map();for(const [b,ts] of TB){const e=ent(b);if(!e)continue;const i=e[1].indexOf(':');label.set(i>0?e[1].slice(0,i):e[1],ts)}
+ for(const L of LEADS){if(L.type.startsWith('tp.')&&L.d.b!=null){const e=ent(L.d.b);const m=e&&e[1].match(/\((\d{4})-(\d{2})\)/);if(m){const a=+m[1];L.years.add(a);L.years.add(Math.floor(a/100)*100+ +m[2])}}
+  if(isX(L)){for(const s of [L.d.text,L.d.sum,L.d.alt])for(const b of String(s||'').match(BILLREF)||[]){const ts=label.get(b);if(ts)for(const t of ts)L.topics.add(t)}}
+  L.s=null}
+ clearOrders();fillSelects();refreshSnaps();fillPending();
+ const busy=document.activeElement&&document.activeElement.closest&&document.activeElement.closest('#list textarea.nt');if(busy)dirty=true;else renderList(true);
+ let i=0;const warm=()=>{const t=performance.now();while(i<LEADS.length&&performance.now()-t<12)sOf(LEADS[i++]);if(i<LEADS.length)setTimeout(warm,30)};setTimeout(warm,300)}
+(async()=>{loadStore();saveStore();F=readHash();if(ST.ui.explain===0||(ST.ui.explain==null&&innerWidth<700))$('#explain').open=false;syncControls();
+ try{M=await (await fetch(new URL('manifest.json',BASE))).json()}catch(err){$('#stats').innerHTML=`<span class="wait">Could not load the records: ${esc(err.message)}</span>`;return}
+ let P,T;try{[P,T]=await Promise.all([loadText('patterns.json.gz').then(t=>JSON.parse(t)),loadText('topics.json.gz').then(t=>JSON.parse(t)).catch(()=>({topics:[]}))])}
+ catch(err){console.error(err);$('#stats').innerHTML=`<span class="wait">Could not load the patterns: ${esc(err.message)}</span>`;$('#types').innerHTML='';if(Object.keys(ST.stars).length){F.view='mine';syncControls();VIEW=snapOnly();VI=0;SHOWN=0;TARGET=1e9;$('#list').innerHTML='';extend()}return}
+ WINDOW=P.window||30;LATE=T.late_days||30;BUILT=P.built||M.built||'';MAXY=+(String(BUILT).slice(0,4))||new Date().getFullYear();regTypes(P);
+ LEADS=[...buildCore(P),...buildX(P),...buildTopics(T)];
+ for(const L of LEADS){L.rows=L.rows.filter(r=>typeof r==='number');L.maxRow=L.rows.reduce((a,r)=>r<(M.n||Infinity)&&r>a?r:a,-1);linkTopics(L);BYID.set(L.id,L)}
+ rankAll();stats();renderTypes();fillSelects();
+ $('#asof').textContent=`Patterns built ${BUILT||'unknown'}; explorer data built ${M.built||'unknown'}${M.meta&&M.meta.campaigns_last_updated?`, campaign filings through ${String(M.meta.campaigns_last_updated).slice(0,10)}`:''}.`;
+ NEED=new Uint8Array(M.n||0);for(const L of LEADS){for(const r of L.rows)if(r>=0&&r<NEED.length)NEED[r]=1;if(L.erows)for(const r of L.erows)if(r>=0&&r<NEED.length)NEED[r]=1}for(const b of TB.keys())if(b>=0&&b<NEED.length)NEED[b]=1;
+ $('#prog').hidden=false;renderList();
+ try{await streamNames(onTick)}catch(err){console.warn('names',err);NAMES_FAILED=true;$('#progtxt').textContent='Could not load the names; the links still open the explorer.'}
+ namesDone()})();
+})();
+</script>
+</body>
+</html>

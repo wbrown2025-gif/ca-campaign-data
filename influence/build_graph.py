@@ -314,6 +314,12 @@ def main(argv=None):
     p.add_argument("--irs527", help="irs527.duckdb from influence.stage_527 (IRS political organizations)")
     p.add_argument("--fiscal", help="fiscal.duckdb from influence.stage_fiscal (state payments to vendors)")
     p.add_argument("--local", help="local.duckdb from influence.stage_local (San Francisco and Los Angeles filings)")
+    p.add_argument("--grants", help="grants.duckdb from influence.stage_grants (California Grants Portal awards)")
+    p.add_argument("--cities", help="cities.duckdb from influence.stage_cities (Oakland and San Diego city filings)")
+    p.add_argument("--usaspending", help="usaspending.duckdb from influence.stage_usaspending (federal awards in California)")
+    p.add_argument("--f700", help="f700.duckdb from influence.stage_f700 (officials' Form 700 statements)")
+    p.add_argument("--f410", help="f410.duckdb from influence.stage_f410 (committee officers, sponsors and measures)")
+    p.add_argument("--slate", help="slate.duckdb from influence.stage_slate (slate mailer organizations)")
     p.add_argument("--as-of", help="date of the CAL-ACCESS export, recorded in meta")
     a = p.parse_args(argv)
     src = open_source(a.nightly)
@@ -355,10 +361,35 @@ def main(argv=None):
         from .load_fiscal import load_fiscal
         load_fiscal(g, a.fiscal)
         meta["fiscal"] = "yes"
+    if a.grants:   # after fiscal: departments are matched to the fiscal department nodes
+        from .load_grants import load_grants
+        load_grants(g, a.grants)
+        meta["grants"] = "yes"
     if a.local:
         from .load_local import load_local
         load_local(g, a.local)
         meta["local"] = "yes"
+    if a.cities:
+        from .load_cities import load_cities
+        load_cities(g, a.cities)
+        meta["cities"] = "yes"
+    if a.usaspending:
+        from .load_usaspending import load_usaspending
+        load_usaspending(g, a.usaspending)
+        meta["usaspending"] = "yes"
+    if a.f700:
+        from .load_f700 import load_f700
+        load_f700(g, a.f700)
+        meta["f700"] = "yes"
+    if a.f410:
+        from .load_f410 import load_f410, fix_seat_labels
+        load_f410(g, a.f410)
+        fix_seat_labels(g, a.f410)
+        meta["f410"] = "yes"
+    if a.slate:    # after the 527, city and Form 410 loads: payments are checked against those reports
+        from .load_slate import load_slate
+        load_slate(g, a.slate)
+        meta["slate"] = "yes"
     if a.as_of:
         meta["calaccess_export"] = a.as_of
     if a.stage:

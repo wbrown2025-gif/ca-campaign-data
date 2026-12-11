@@ -137,3 +137,55 @@ Inclusion rules, so the explorer gains the people that matter without millions o
   San Francisco filings carry no election date, so a measure's year is the first election on or after
   the spending date; numbered measures in city filings are statewide propositions and are labeled so.
 
+
+### Officers, awards, Form 700, more cities, slate mailers and newer patterns (Dec 10, evening)
+
+```
+# Committee officers, sponsors, controlling candidates and measure committees (Form 410), and Form 501 seats
+python -m influence.stage_f410 dbwebexport.zip f410.duckdb --calaccess stage.duckdb
+# State grant and loan awards (California Grants Portal CSVs from data.ca.gov)
+python -m influence.stage_grants GRANTS_DIR grants.duckdb
+# Federal awards to California recipients (USAspending.gov v2 API, no key; cached and resumable, 2 requests a second)
+python3 -I influence/stage_usaspending.py fetch USA_RAW --years 2020-2026
+python3 -I influence/stage_usaspending.py stage USA_RAW usaspending.duckdb
+# Form 700 statements (FPPC portal Excel exports, one per agency search, saved as export_<search>.xlsx)
+python -m influence.stage_f700 F700_RAW f700.duckdb
+# Oakland (OakData) and City of San Diego (data.sandiego.gov) campaign filings, Oakland lobbying and behests
+python -m influence.stage_cities fetch CITIES_RAW --only oak,sd
+python -m influence.stage_cities CITIES_RAW cities.duckdb --calaccess stage.duckdb --since 2010 --only oak,sd
+# Slate mailer organizations (Forms 401 and 498); --raw2 is a folder with S401_CD.TSV cleaned like CLEAN
+python -m influence.stage_slate CLEAN slate.duckdb --stage stage.duckdb --raw2 S401_DIR --local local.duckdb \
+    --cities cities.duckdb
+
+python -m influence.build_graph campaigns.db graph.db --stage stage.duckdb ... --local local.duckdb \
+    --grants grants.duckdb --cities cities.duckdb --usaspending usaspending.duckdb --f700 f700.duckdb \
+    --f410 f410.duckdb --slate slate.duckdb --as-of YYYY-MM-DD
+python -m influence.export_full graph.db bills.duckdb OUT nonprofits_full.json
+# pattern finders: each writes OUT/patterns.KEY.json (they need OUT/ids.txt.gz from the export)
+python -m influence.patterns_f410 graph.db OUT f410.duckdb                                  # of
+python -m influence.patterns_awards graph.db OUT grants.duckdb fiscal.duckdb                # aw, awg
+python -m influence.patterns_votes graph.db OUT bills.duckdb stage.duckdb positions.duckdb --leginfo LEGINFO   # ab, sp
+python -m influence.patterns_people graph.db OUT bills.duckdb stage.duckdb positions.duckdb # rd
+python -m influence.patterns_f700 graph.db OUT f700.duckdb                                  # f7
+python -m influence.patterns_bills graph.db OUT bills.duckdb LEGINFO positions.duckdb       # ga
+python -m influence.patterns_slate graph.db OUT slate.duckdb                                # sl
+# then the older finders, which also fold the files above into patterns.json.gz, and the topic pages
+python -m influence.patterns graph.db stage.duckdb OUT
+python -m influence.topics graph.db stage.duckdb OUT
+cp web/explorer.html OUT/index.html && cp web/flow.js web/leads.html OUT/
+```
+
+New link types (appended to `export_full.TYPES`; the explorer reads labels by type name from the manifest):
+`officer` (person -> committee, Form 410 role), `awarded` (state department or federal agency -> recipient;
+category says state grant or loan, federal contract, grant, loan or direct payment), `holds`, `income` and
+`position` (Form 700: official -> company for holdings and positions, source -> official for income, loans and
+paid travel; amounts are the low end of the reported range), and `slate_support` / `slate_oppose` (slate mailer
+organization -> candidate or measure it listed; the note says who paid). Form 700 gifts load as `gift` with
+category "Form 700 gift" or "Form 700 travel"; one the giver also reported as a lobbying expense keeps no amount
+so totals are not counted twice. Slate placements load as `paid` with category "Slate mailer placement", only
+where the payer's own reports do not already show the payment.
+
+Not reachable from here: NetFile's public portal (the cities of Sacramento and Fresno, and Sacramento, Los Angeles,
+Orange, Santa Clara and San Diego counties) answers scripts with a Cloudflare check; San Jose, Long Beach and Alameda County publish
+no bulk data; San Diego city filings after April 2021 are in eFile-SD with no bulk export; OakData has no
+Oakland filings for March-December 2025. Federal fiscal 2026 grants are incomplete at USAspending.

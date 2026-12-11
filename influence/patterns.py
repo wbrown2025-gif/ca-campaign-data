@@ -17,10 +17,13 @@ None of these shows wrongdoing on its own; each is a place to start reading the 
 The output is keyed by the explorer's row numbers, so build it from the graph.db the export used:
   python -m influence.patterns graph.db stage.duckdb EXPORT_DIR
 It reads the row of every name from EXPORT_DIR/ids.txt.gz, then writes EXPORT_DIR/patterns.json.gz.
+The newer finders (patterns_f410, patterns_awards, patterns_votes, patterns_people, patterns_f700, patterns_bills,
+patterns_slate) each write EXPORT_DIR/patterns.KEY.json; run them first, and this step folds them in.
 """
 import gzip
 import json
 import os
+import re
 import sqlite3
 import sys
 import time
@@ -72,6 +75,24 @@ def put(P, r, key, row, amount=0.0):
     slot[0] += 1
     slot[1] += amount or 0
     slot[2].append(row)
+
+
+def merge_more(doc, out):
+    """Fold in the newer pattern finders (patterns_*.py), which each write EXPORT_DIR/patterns.KEY.json:
+    {"key", "title", "desc", "top": [[row, amount, text]], "p": {row: {"n", "a", "rows"}}}. The explorer reads them
+    as doc["x"][KEY] = {"t", "d", "top"} and doc["p"][row]["x." + KEY] = [n, amount, rows]."""
+    doc["x"] = {}
+    for fn in sorted(os.listdir(out)):
+        m = re.match(r"^patterns\.([A-Za-z0-9_]+)\.json$", fn)
+        if not m:
+            continue
+        with open(os.path.join(out, fn), encoding="utf-8") as f:
+            x = json.load(f)
+        key = x.get("key") or m.group(1)
+        doc["x"][key] = {"t": x.get("title") or key, "d": x.get("desc") or "", "top": x.get("top") or []}
+        for r, v in (x.get("p") or {}).items():
+            doc["p"].setdefault(str(r), {})["x." + key] = [v.get("n", 0), v.get("a", 0), v.get("rows", [])]
+        log(f"  merged {fn}: {len(x.get('p') or {}):,} names")
 
 
 def main(argv=None):
@@ -335,10 +356,11 @@ def main(argv=None):
             del slot[2][KEEP:]
     doc = {"built": time.strftime("%Y-%m-%d"), "window": WINDOW, "since": SINCE, "s": summary, "top": top,
            "p": {str(r): v for r, v in P.items() if r is not None}}
+    merge_more(doc, out)
     path = os.path.join(out, "patterns.json.gz")
     with gzip.open(path, "wt", encoding="utf-8", compresslevel=9) as f:
         json.dump(doc, f, separators=(",", ":"), default=str)
-    log(f"wrote {path}: {len(P):,} names with patterns, {os.path.getsize(path) / 1e6:.1f} MB")
+    log(f"wrote {path}: {len(doc['p']):,} names with patterns, {os.path.getsize(path) / 1e6:.1f} MB")
 
 
 if __name__ == "__main__":

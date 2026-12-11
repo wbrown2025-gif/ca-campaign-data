@@ -24,11 +24,15 @@ KIND = {"person": "p", "org": "o", "committee": "c", "candidate": "k", "firm": "
 TYPES = ["gave", "paid", "hired", "employs", "lobbied", "behested", "requested",
          "behest_payer", "gift", "ie_support", "ie_oppose", "controls", "authored",
          "voted_yes", "voted_no", "grant", "related", "supported", "opposed",
-         "fed_gave", "sponsors", "state_paid"]
+         "fed_gave", "sponsors", "state_paid",
+         # newer sources; the explorer reads labels by name from manifest.types, so new types go at the end
+         "officer", "awarded", "holds", "income", "position", "slate_support", "slate_oppose"]
 NOTE_TYPES = ("paid", "hired", "employs", "behested", "requested", "behest_payer", "gift", "grant",
               "supported", "opposed", "related", "ie_support", "ie_oppose", "lobbied",
-              "fed_gave", "sponsors", "state_paid")
-CAT_TYPES = ("paid", "state_paid", "fed_gave", "hired", "lobbied")   # rows also carry the category
+              "fed_gave", "sponsors", "state_paid", "officer", "awarded", "holds", "income", "position",
+              "slate_support", "slate_oppose")
+CAT_TYPES = ("paid", "state_paid", "fed_gave", "hired", "lobbied", "awarded",
+             "holds", "income", "position")   # rows also carry the category
 SPEND = {"paid": ("so", "si"), "state_paid": ("go", "gi")}         # totals by category, out and in
 BILL_NAME = re.compile(r"^([A-Z0-9]+?)\s+(\d+)\s+\((\d{4})-")
 
@@ -61,6 +65,9 @@ def main(argv=None):
     graph, bills_db, out = (argv or sys.argv[1:])[:3]
     os.makedirs(os.path.join(out, "adj"), exist_ok=True)
     g = sqlite3.connect(graph)
+    unknown = [t for (t,) in g.execute("select distinct type from links").fetchall() if t not in TYPES]
+    if unknown:   # an unlisted type would be shown as a donation
+        raise SystemExit(f"link types missing from TYPES: {unknown}")
     d = duckdb.connect()
     d.execute(f"SET memory_limit='{os.environ.get('INFLUENCE_MEM', '10GB')}'")
 
