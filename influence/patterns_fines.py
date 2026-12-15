@@ -9,7 +9,7 @@
 
 OUT must hold ids.txt.gz from influence.export_full. Writes OUT/patterns.fn.json in the format of the other
 finders. Rows sit under the respondent and, for (b), under the committees the person was listed for after the first fine
-(the latest 25); amounts
+(the latest 25); committees named by patterns_awards.LEAVE_OUT are not counted, listed or given rows; amounts
 are the penalties (a case's penalty is booked on its first-named respondent only, so a co-respondent's amount
 can be 0).
 
@@ -73,11 +73,19 @@ def main(argv=None):
             officer[p][c] = (cat or "officer", d0 or "", d1 or "")
     cms = sorted({c for v in officer.values() for c in v})
     cname = {}
+    skip = set()                   # committees left out of every lead (chambers, Bollinger's firm)
     for i in range(0, len(cms), 900):
         chunk = cms[i:i + 900]
-        cname.update(g.execute(f"SELECT id, name FROM entities WHERE id IN ({','.join('?' * len(chunk))})",
-                               chunk).fetchall())
+        for cid, cn, cx in g.execute(
+                f"SELECT id, name, ext_id FROM entities WHERE id IN ({','.join('?' * len(chunk))})", chunk):
+            cname[cid] = cn or ""
+            if LEAVE_OUT.search((cn or "").upper()) or (cx or "") in LEAVE_OUT_IDS:
+                skip.add(cid)
     g.close()
+    for p in officer:
+        for c in skip & officer[p].keys():
+            del officer[p][c]
+    log(f"{len(skip):,} officer committees left out by name")
 
     P = defaultdict(lambda: [0, 0.0, []])
 

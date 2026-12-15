@@ -197,8 +197,12 @@ One script fetches the newest filings, restages them, rebuilds the graph and pre
 ```
 setsid nohup bash scripts/refresh.sh --out OUT > refresh.log 2>&1 &              # weekly sources, about an hour
 setsid nohup bash scripts/refresh.sh --monthly --out OUT --snapshot DIR > refresh.log 2>&1 &
+setsid nohup bash scripts/refresh.sh --rebuild --out OUT > rebuild.log 2>&1 &   # no downloads: graph onward, ~15 min
 python3 scripts/plan_chunks.py OUT/pub WORK     # WORK/chunk0.json ...: one publish call each, shards first
 ```
+
+`--rebuild` is for a fix to a loader or finder after a refresh: it rebuilds the graph, export, lead lists and pages
+from what is staged, and keeps the last refresh's `graph_prev.db` and `OUT.prev` as the base of `whatsnew.md`.
 
 How often each source changes, and what the script does with it:
 
@@ -252,6 +256,11 @@ python -m influence.patterns_earmarks graph.db OUT earmarks.duckdb bills.duckdb 
 python -m influence.patterns_revoked graph.db OUT revoked.duckdb                  # rv
 python -m influence.patterns_fines graph.db OUT fppc.duckdb                       # fn
 ```
+
+FPPC respondents come from each document's title or its RESPONDENT(S) field, split at commas and semicolons;
+`stage_fppc.real_names` drops what is left over that is no respondent: form labels, roles, the city and state
+under a name ('San Francisco, California'), 'c/o' lines, 'also known as' aliases and pieces of a committee name
+('with major funding by ...'). `patterns_fines` leaves chamber and Bollinger committees out of its counts and rows.
 
 New link types: `earmarked` (state department -> recipient, the earmark; note = purpose and Budget Act section,
 filing id `budget:<leginfo bill_id>`), `fined` (FPPC -> respondent; the penalty on the first-named respondent,

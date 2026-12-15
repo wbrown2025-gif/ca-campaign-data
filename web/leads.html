@@ -431,6 +431,9 @@ const FLAG_NAME=/calchamber|\bchambers?\b(?!\s+for\s)|bollinger/i,FLAG_TEXT=/\bc
 const rowFlag=r=>{if(M&&(r===M.bollinger_firm||r===M.bollinger_person))return true;const e=ent(r);return!!e&&(e[0]==='p'||e[0]==='k'||e[0]==='l'?/bollinger/i.test(e[1]):FLAG_NAME.test(e[1]))};
 function textFlag(L){if(L._tf!==undefined)return L._tf;const d=L.d||{};return L._tf=L.extra.some(s=>FLAG_TEXT.test(String(s))||/bollinger/i.test(String(s)))||[d.text,d.alt,d.sum].some(t=>typeof t==='string'&&FLAG_TEXT.test(t))}
 const partialFlag=L=>textFlag(L)||L.rows.some(rowFlag);
+// Anthropic makes Claude, which built this board: a lead that names it carries a label and a disclosure line
+const DISC=/\banthropic\b/i;
+const discOf=L=>L.extra.some(x=>DISC.test(String(x)))||[L.d.text,L.d.alt,L.d.sum].some(t=>typeof t==='string'&&DISC.test(t))||(L.d.ev||[]).some(e=>DISC.test(String(e.text||'')))||L.rows.some(r=>{const e=ent(r);return!!e&&DISC.test(e[1])});
 function flagOf(L){if(L._fl!==undefined)return L._fl;const f=partialFlag(L);if(resolved(L))L._fl=f;return f}
 const resolved=L=>NAMES_DONE||NAMES_FAILED||L.maxRow<ROWS_DONE;
 
@@ -519,10 +522,10 @@ function card(L){if(featuring()&&!(NAMES_DONE||NAMES_FAILED)&&partialFlag(L))ret
  const fil=fl.length?`<span class="fl">${fl.length>1?'Filings':'Filing'}: ${fl.slice(0,5).map(f=>f.url?`<a href="${esc(f.url)}" target="_blank" rel="noopener" title="${esc(f.label)}">${esc(f.short)} ↗</a>`:esc(f.label)).join(' · ')}${fl.length>5?` <span class="k">+${fl.length-5} more</span>`:''}</span>`:`<span class="k">No single filing; open a name to see the records.</span>`;
  const ev=L.d.ev&&L.d.ev.length?`<details class="ev"><summary>The ${plural(L.d.ev.length,'record')} behind this</summary><ul>${L.d.ev.map(e=>{const f=fidInfo(e.fid);return`<li>${esc(soft(e.text))}${f?(f.url?` <a href="${esc(f.url)}" target="_blank" rel="noopener">${esc(f.short)} ↗</a>`:' '+esc(f.label)):''}${known(e.other)?` <span class="k">· open</span> ${FH.n(e.other,'c')}`:''}</li>`}).join('')}</ul></details>`:'';
  const note=on?`<div class="notebox"><label for="n-${esc(L.id)}">Your note (kept in this browser)</label><textarea id="n-${esc(L.id)}" class="nt" data-id="${esc(L.id)}" placeholder="What to check, who to call, where it fits in the video…">${esc(ST.stars[L.id].note||'')}</textarea></div>`:'';
- return`<article class="lc${F.id===L.id?' hl':''}" style="--c:var(${T.c})" data-id="${esc(L.id)}"><div class="lh"><div class="tags"><span class="badge">${esc(T.title)}</span>${L.d.isSum?'<span class="sum" title="Adds up several records about one name">Summary</span>':''}${topicChips(L)}</div><button type="button" class="star" data-star="${esc(L.id)}" aria-pressed="${on}" aria-label="${on?'Remove from my leads':'Save to my leads'}" title="${on?'Saved. Click to remove.':'Save to my leads'}">${on?'★':'☆'}</button></div>
+ return`<article class="lc${F.id===L.id?' hl':''}" style="--c:var(${T.c})" data-id="${esc(L.id)}"><div class="lh"><div class="tags"><span class="badge">${esc(T.title)}</span>${discOf(L)?'<span class="sum" title="Anthropic makes Claude, the AI that built this board">[Anthropic]</span>':''}${L.d.isSum?'<span class="sum" title="Adds up several records about one name">Summary</span>':''}${topicChips(L)}</div><button type="button" class="star" data-star="${esc(L.id)}" aria-pressed="${on}" aria-label="${on?'Remove from my leads':'Save to my leads'}" title="${on?'Saved. Click to remove.':'Save to my leads'}">${on?'★':'☆'}</button></div>
  <h3>${head(L,FH)}</h3>${s?`<p class="sub">${s}</p>`:''}<div class="meta">${amt}${dt}${fil}</div>
  <div class="names"><span class="k">Names:</span> ${nm.join(' · ')}${more}</div>${ev}
- <p class="why"><b>Could be ordinary:</b> ${esc(whyOf(L))}</p>
+ <p class="why"><b>Could be ordinary:</b> ${esc(whyOf(L))}</p>${discOf(L)?'<p class="why"><b>[Anthropic]</b> Disclosure: Anthropic, named in this lead, makes Claude, the AI that built this board.</p>':''}
  <div class="acts">${on?'':`<button type="button" data-addnote="${esc(L.id)}">Save and add a note</button>`}<a href="#id=${encodeURIComponent(L.id)}" title="A link that opens just this lead">Link to this lead</a></div>${note}</article>`}
 function snapCard(id){const s=ST.stars[id],v=s.snap||{};const T=TY[v.type]||{title:v.typeTitle||'Saved lead',c:'--org'};
  const names=(v.names||[]).map(n=>n.url&&n.r!=null?`<a class="nm" href="${esc(exUrl(n.r))}" target="_blank" rel="noopener">${esc(n.name)}</a>${n.kind?` <span class="k">${esc(n.kind)}</span>`:''}`:esc(n.name));

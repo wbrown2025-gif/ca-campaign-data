@@ -1,7 +1,7 @@
 #!/bin/bash
 # Refresh the influence map from the newest public filings, rebuild it, and get the explorer files ready to publish.
 #
-#   bash scripts/refresh.sh [--monthly] [--restore DIR] [--snapshot DIR] [--data DIR] [--out DIR]
+#   bash scripts/refresh.sh [--monthly] [--rebuild] [--restore DIR] [--snapshot DIR] [--data DIR] [--out DIR]
 #
 # Every run (weekly): the CAL-ACCESS full export (campaign money, lobbying, Form 410 officers, slate mailers), the
 # FPPC behested payments file, the Legislature's bills, votes and committee analyses (newest sessions fetched again,
@@ -18,6 +18,8 @@
 #
 # --restore DIR: copy the slower sources from DIR/influence-slow-sources.tar.gz when they are missing (a new machine).
 # --snapshot DIR: after a good run, save the slower sources there (about 0.5 GB), so a later run can --restore them.
+# --rebuild: no downloads or staging; rebuild the graph, export and pages from what is staged (after a fix to a
+#   loader or finder). The last refresh's graph_prev.db and OUT.prev stay the base of whatsnew.md.
 #
 # Run it in the background (setsid nohup bash scripts/refresh.sh ... > refresh.log 2>&1 &); a full run takes about an
 # hour. It ends with REFRESH_OK. OUT then holds the export, whatsnew.md (what changed since the last build), audit.txt
@@ -29,11 +31,13 @@ REPO=$(cd "$(dirname "$0")/.." && pwd)
 D=/home/user/data
 OUT=/home/user/out
 MONTHLY=0
+REBUILD=0
 RESTORE=""
 SNAPSHOT=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --monthly) MONTHLY=1 ;;
+    --rebuild) REBUILD=1 ;;
     --restore) RESTORE=$2; shift ;;
     --snapshot) SNAPSHOT=$2; shift ;;
     --data) D=$2; shift ;;
@@ -55,7 +59,7 @@ SLOW="fec.duckdb lda.duckdb lda/raw irs527/irs527.duckdb fiscal/fiscal.duckdb gr
       fec/cn20 fec/cn22 fec/cn24 fec/cn26 fec/cn28 ld203/raw ld203/ld203.duckdb fppc/raw fppc/fppc.duckdb
       revoked/revoked.duckdb"
 
-step "start (monthly=$MONTHLY)"
+step "start (monthly=$MONTHLY, rebuild=$REBUILD)"
 if [ -n "$RESTORE" ] && [ ! -s "$D/fec.duckdb" ]; then
   step "restore slower sources from $RESTORE"
   tar -xzf "$RESTORE/influence-slow-sources.tar.gz" -C "$D"
@@ -65,6 +69,11 @@ for f in fec.duckdb lda.duckdb irs527/irs527.duckdb fiscal/fiscal.duckdb grants/
          usaspending/usaspending.duckdb f700/f700.duckdb nonprofits_full.json; do
   [ -s "$D/$f" ] || { echo "missing $D/$f: restore it (--restore) or stage it (README)"; exit 1; }
 done
+
+if [ "$REBUILD" = 1 ]; then
+  ASOF=$(cat "$D/calaccess/export_date.txt")
+  echo "rebuild only: staged data as of $ASOF"
+else    # ---- downloads and staging, to the end of the monthly sources
 
 # ---- CAL-ACCESS: the full export, refreshed daily by the Secretary of State
 step "CAL-ACCESS download"
@@ -250,6 +259,8 @@ EOF
   swap "$D/fppc/fppc.new.duckdb" "$D/fppc/fppc.duckdb"
 fi
 
+fi      # ---- end of downloads and staging
+
 # sources added in December 2026 load when they have been staged (a monthly run stages them)
 EXTRA=()
 for x in "--earmarks earmarks/earmarks.duckdb" "--revoked revoked/revoked.duckdb" "--ld203 ld203/ld203.duckdb" \
@@ -270,12 +281,18 @@ python3 -m influence.build_graph "$D/campaigns.db" "$D/graph_new.db" --stage "$D
 step "industry tags"
 python3 -m influence.industries "$D/graph_new.db" "$D/stage.duckdb" "$D/lda.duckdb" "$D/nonprofits_full.json" \
   "$D/calaccess/dbwebexport.zip"
-rm -f "$D/graph_prev.db"
-[ -s "$D/graph.db" ] && mv "$D/graph.db" "$D/graph_prev.db"
+if [ "$REBUILD" = 0 ]; then
+  rm -f "$D/graph_prev.db"
+  [ -s "$D/graph.db" ] && mv "$D/graph.db" "$D/graph_prev.db"
+fi
 mv "$D/graph_new.db" "$D/graph.db"
 step "export"
-rm -rf "$OUT.prev"
-[ -d "$OUT" ] && mv "$OUT" "$OUT.prev"
+if [ "$REBUILD" = 0 ]; then
+  rm -rf "$OUT.prev"
+  [ -d "$OUT" ] && mv "$OUT" "$OUT.prev"
+else
+  rm -rf "$OUT"
+fi
 INFLUENCE_MEM=6GB python3 -m influence.export_full "$D/graph.db" "$D/bills.duckdb" "$OUT" "$D/nonprofits_full.json"
 # the newer finders write OUT/patterns.KEY.json and influence.patterns folds them in; a failure is logged, not fatal
 run() { echo "== finder $1 $(date -u +%T)"; "${@:2}" || echo "PATTERN_FAIL $1"; }

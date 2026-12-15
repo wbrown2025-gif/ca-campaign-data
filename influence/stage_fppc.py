@@ -592,18 +592,41 @@ def split_respondents(s):
 NOT_A_NAME = re.compile(r"(?:GOV'?T\.?|GOVERNMENT)\s+CODE\b.*|.*\bSECTIONS?\s+VIOLATED\b.*|TOTAL\s+(?:ADMINISTRATIVE\s+)?"
                         r"PENALTY\b.*|(?:(?:LOCAL|STATE)\s+)?CANDIDATE(?:\s+AND\s+TREASURER)?|(?:ASSISTANT\s+)?TREASURER|"
                         r"(?:ITS\s+)?AFFILIATED\s+ENTITIES|CALIFORNIA|FPPC\.?\s*NOS?\.?|RESPONDENTS?|PENALTY|COUNTS?|"
-                        r"PRINCIPAL\s+OFFICER|CONTROLLED\s+COMMITTEE|COMMITTEE|ET\s+AL\.?", re.I)
+                        r"PRINCIPAL\s+OFFICER|CONTROLLED\s+COMMITTEE|COMMITTEE|ET\s+AL\.?|DESCRIPTION\s+OF\s+VIOLATIONS?|"
+                        r"STIPULATION|POSITIONS?\s*:.*|.*:\s*\d{5}\b.*|(?:ALSO|FORMERLY)\s+KNOWN\s+AS\b.*|"
+                        r"(?:A\.K\.A\.|AKA|D/B/A|F/K/A|DOING\s+BUSINESS\s+AS)\s.*", re.I)
+# the city and state under a respondent's name ('Mark Gorenberg' then 'San Francisco, California'): a place, not a
+# respondent; one to three capitalized words, so 'Kaiser Foundation Health Plan, California' is not one
+_STATES = ("Alabama|Alaska|Arizona|Arkansas|California|Calif\\.?|Colorado|Connecticut|Delaware|Florida|Georgia|Hawaii|"
+           "Idaho|Illinois|Indiana|Iowa|Kansas|Kentucky|Louisiana|Maine|Maryland|Massachusetts|Michigan|Minnesota|"
+           "Mississippi|Missouri|Montana|Nebraska|Nevada|New Hampshire|New Jersey|New Mexico|New York|North Carolina|"
+           "North Dakota|Ohio|Oklahoma|Oregon|Pennsylvania|Rhode Island|South Carolina|South Dakota|Tennessee|Texas|"
+           "Utah|Vermont|Virginia|Washington|West Virginia|Wisconsin|Wyoming|District of Columbia|"
+           "CA|NV|AZ|NY|TX|WA|FL|IL|CO|UT|D\\.?C\\.?")
+PLACE = re.compile(r"[A-Z][A-Za-z.'\-]*(?: [A-Z][A-Za-z.'\-]*){0,2},\s*(?:" + _STATES + r")\.?")
+# words that open a piece of a name split at a comma ('..., with major funding by X', 'for Wulff Board ...',
+# 'to December 2012'), or a line that is no name ('c/o Barbara Schmidt, CPA'): all lower case, not 'the'
+FRAGMENT = re.compile(r"(?!the\b)[a-z/]+(?:\s.*)?|OF\s.*", re.S)
 ROLE_TAIL = re.compile(r"(.*\S)\s*,\s*((?:(?:Local|State)\s+)?Candidate(?:\s+and\s+Treasurer)?|(?:Assistant\s+)?Treasurer|"
                        r"Principal\s+Officer)", re.I)
 
 
 def real_names(names):
-    """Respondents without the leftovers NOT_A_NAME matches; a role split off as its own item ('Kelli Moors',
-    'Candidate and Treasurer') or left on the name ('Manuel Cosme, Candidate') goes to the name's role. Names
-    that are then the same are kept once, first place wins."""
+    """Respondents without the leftovers NOT_A_NAME matches, the city and state under a name (PLACE) and pieces of a
+    name split at a comma (FRAGMENT); a role split off as its own item ('Kelli Moors', 'Candidate and Treasurer') or
+    left on the name ('Manuel Cosme, Candidate') goes to the name's role. Names that are then the same are kept once,
+    first place wins."""
     out, seen = [], set()
     for nm, role in names:
         bare = (nm or "").strip(" ,;:")
+        # 'and, Norma Galindo', 'including Global Personals LLC', 'n the Matter of X' (a lost 'I'): the name after it
+        bare = re.sub(r"^(?:and\b[\s,]*|including\s+|I?n\s+the\s+Matter\s+of\s+)", "", bare, flags=re.I).strip(" ,;:")
+        town = bare.split(",")[0]
+        if not bare or FRAGMENT.fullmatch(bare) or (PLACE.fullmatch(bare) and not COMMITTEE_WORDS.search(town)
+                                                    and not BUSINESS_WORDS.search(town)):
+            continue
+        if bare.startswith("the "):
+            bare = "The" + bare[3:]
         if NOT_A_NAME.fullmatch(bare.strip(".")):
             if out and not out[-1][1] and person_like(out[-1][0]) and ROLE_TAIL.fullmatch("x, " + bare.strip(".")):
                 out[-1] = (out[-1][0], bare.strip("."))
