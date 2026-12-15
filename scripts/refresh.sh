@@ -5,10 +5,13 @@
 #
 # Every run (weekly): the CAL-ACCESS full export (campaign money, lobbying, Form 410 officers, slate mailers), the
 # FPPC behested payments file, the Legislature's bills, votes and committee analyses (newest sessions fetched again,
-# older ones only when missing), San Francisco and Los Angeles ethics data, and Oakland.
+# older ones only when missing), budget earmarks (read from the same bill archives), San Francisco and Los Angeles
+# ethics data, and Oakland.
 # --monthly adds: IRS 527 political organizations, Open FI$Cal state payments (new months only), CA Grants Portal
-# awards, federal lobbying (LDA.gov) for last year and this year, the IRS exempt-organization files, and the IRS 990
-# workups for every nonprofit in the graph.
+# awards, federal lobbying (LDA.gov) for last year and this year, the IRS exempt-organization files, the IRS 990
+# workups for every nonprofit in the graph, the IRS list of automatic revocations of tax exemption, federal
+# lobbyists' LD-203 payments honoring California's members of Congress, and FPPC fines (every search page again,
+# about 20 minutes; documents of new cases only).
 # By hand, a few times a year (see README): FEC (scripts/fec_indiv.sh streams 10-20 GB a cycle), USAspending (its
 # cache keeps every response, so move USA_RAW/cache aside before refetching), Form 700 (portal exports need a person),
 # San Diego city (its open data stops in 2021).
@@ -48,7 +51,9 @@ get() { curl -fsSL --retry 4 --retry-delay 20 --max-time 3600 -A "Mozilla/5.0 (c
 # move NEW over OLD once NEW exists (each stage step writes a .new file first)
 swap() { [ -s "$1" ] && mv "$1" "$2"; }
 SLOW="fec.duckdb lda.duckdb lda/raw irs527/irs527.duckdb fiscal/fiscal.duckdb grants/grants.duckdb
-      usaspending/usaspending.duckdb f700/f700.duckdb f700/raw nonprofits_full.json"
+      usaspending/usaspending.duckdb f700/f700.duckdb f700/raw nonprofits_full.json
+      fec/cn20 fec/cn22 fec/cn24 fec/cn26 fec/cn28 ld203/raw ld203/ld203.duckdb fppc/raw fppc/fppc.duckdb
+      revoked/revoked.duckdb"
 
 step "start (monthly=$MONTHLY)"
 if [ -n "$RESTORE" ] && [ ! -s "$D/fec.duckdb" ]; then
@@ -128,6 +133,11 @@ else
   python3 -m influence.stage_analyses "$D/positions.new.duckdb" $(ls "$D"/leginfo/pubinfo_*.zip | sort)
 fi
 swap "$D/positions.new.duckdb" "$D/positions.duckdb"
+step "budget earmarks (the Budget Acts' legislative priorities, by recipient)"
+mkdir -p "$D/earmarks"
+rm -f "$D/earmarks/earmarks.new.duckdb"
+python3 -I influence/stage_earmarks.py "$D/leginfo" "$D/earmarks/earmarks.new.duckdb"
+swap "$D/earmarks/earmarks.new.duckdb" "$D/earmarks/earmarks.duckdb"
 
 # ---- San Francisco and Los Angeles (Socrata), Oakland (OakData); San Diego's files are kept as they are
 step "San Francisco and Los Angeles"
@@ -214,7 +224,37 @@ EOF
   # the graph from the last build already has every organization this build will (new grantees included)
   python3 -m influence.nonprofits_bulk "$D/graph.db" "$D/irs" "$D/nonprofits_full.new.json"
   swap "$D/nonprofits_full.new.json" "$D/nonprofits_full.json"
+
+  step "IRS automatic revocations of tax exemption"
+  mkdir -p "$D/revoked/raw"
+  get https://apps.irs.gov/pub/epostcard/data-download-revocation.zip "$D/revoked/raw/data-download-revocation.zip"
+  rm -f "$D/revoked/revoked.new.duckdb"
+  python3 -I influence/stage_revoked.py stage "$D/revoked/raw" "$D/revoked/revoked.new.duckdb" --master "$D/irs"
+  swap "$D/revoked/revoked.new.duckdb" "$D/revoked/revoked.duckdb"
+
+  step "federal lobbyists' LD-203 payments honoring California's members of Congress"
+  python3 -m influence.stage_ld203 fetch "$D/ld203/raw" || echo "LD-203 fetch stopped early: staging what is on disk"
+  rm -f "$D/ld203/ld203.new.duckdb"
+  python3 -m influence.stage_ld203 stage "$D/ld203/raw" "$D/ld203/ld203.new.duckdb" --fec "$D/fec.duckdb" \
+    --fec-dir "$D/fec" --lda "$D/lda.duckdb" --graph "$D/graph.db"
+  swap "$D/ld203/ld203.new.duckdb" "$D/ld203/ld203.duckdb"
+
+  step "FPPC fines"
+  # the search is read again from page 1 (new cases land anywhere in its order); results seen before are kept
+  python3 -m influence.stage_fppc fetch "$D/fppc/raw" --refresh \
+    || echo "FPPC fetch stopped early (see $D/fppc/raw/fetch.log): staging what is on disk"
+  rm -f "$D/fppc/fppc.new.duckdb"
+  python3 -m influence.stage_fppc stage "$D/fppc/raw" "$D/fppc/fppc.new.duckdb"
+  swap "$D/fppc/fppc.new.duckdb" "$D/fppc/fppc.duckdb"
 fi
+
+# sources added in December 2026 load when they have been staged (a monthly run stages them)
+EXTRA=()
+for x in "--earmarks earmarks/earmarks.duckdb" "--revoked revoked/revoked.duckdb" "--ld203 ld203/ld203.duckdb" \
+         "--fppc fppc/fppc.duckdb"; do
+  set -- $x
+  if [ -s "$D/$2" ]; then EXTRA+=("$1" "$D/$2"); else echo "no $D/$2 yet: building without it"; fi
+done
 
 # ---- rebuild: graph -> industry tags -> swap -> export -> pattern finders -> patterns -> topics -> pages
 step "graph"
@@ -224,7 +264,7 @@ python3 -m influence.build_graph "$D/campaigns.db" "$D/graph_new.db" --stage "$D
   --positions "$D/positions.duckdb" --fec "$D/fec.duckdb" --lda "$D/lda.duckdb" --irs527 "$D/irs527/irs527.duckdb" \
   --fiscal "$D/fiscal/fiscal.duckdb" --local "$D/local.duckdb" --grants "$D/grants/grants.duckdb" \
   --cities "$D/cities/cities.duckdb" --usaspending "$D/usaspending/usaspending.duckdb" --f700 "$D/f700/f700.duckdb" \
-  --f410 "$D/f410.duckdb" --slate "$D/slate.duckdb" --as-of "$ASOF"
+  --f410 "$D/f410.duckdb" --slate "$D/slate.duckdb" ${EXTRA[@]+"${EXTRA[@]}"} --as-of "$ASOF"
 step "industry tags"
 python3 -m influence.industries "$D/graph_new.db" "$D/stage.duckdb" "$D/lda.duckdb" "$D/nonprofits_full.json" \
   "$D/calaccess/dbwebexport.zip"
@@ -247,6 +287,11 @@ run f7 python3 -m influence.patterns_f700 "$D/graph.db" "$OUT" "$D/f700/f700.duc
 run ga env TMPDIR=/tmp/pb nice -n 10 python3 -m influence.patterns_bills "$D/graph.db" "$OUT" "$D/bills.duckdb" \
   "$D/leginfo" "$D/positions.duckdb"
 run sl python3 -m influence.patterns_slate "$D/graph.db" "$OUT" "$D/slate.duckdb"
+[ -s "$D/earmarks/earmarks.duckdb" ] && run em python3 -m influence.patterns_earmarks "$D/graph.db" "$OUT" \
+  "$D/earmarks/earmarks.duckdb" "$D/bills.duckdb"
+[ -s "$D/revoked/revoked.duckdb" ] && run rv python3 -m influence.patterns_revoked "$D/graph.db" "$OUT" \
+  "$D/revoked/revoked.duckdb"
+[ -s "$D/fppc/fppc.duckdb" ] && run fi python3 -m influence.patterns_fines "$D/graph.db" "$OUT" "$D/fppc/fppc.duckdb"
 step "patterns and topics"
 python3 -m influence.patterns "$D/graph.db" "$D/stage.duckdb" "$OUT"
 python3 -m influence.topics "$D/graph.db" "$D/stage.duckdb" "$OUT"

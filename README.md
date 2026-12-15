@@ -208,7 +208,9 @@ How often each source changes, and what the script does with it:
 | FPPC behested payments | when the FPPC posts | every run |
 | Legislature bills, votes, analyses | daily during session | every run: the current session and the next one once it starts (December of even years); analyses only for those archives (`stage_analyses --update`) |
 | SF and LA ethics (Socrata), Oakland (OakData) | daily | every run (`scripts/fetch_socrata.py --force`) |
+| Budget earmarks (read from the same pubinfo archives) | with each budget bill | every run |
 | IRS 527, Open FI$Cal (new months only), Grants Portal, LDA.gov (last and this year), IRS exempt-org files and 990 workups | monthly | `--monthly` |
+| IRS automatic revocation list, LD-203 honorary payments, FPPC fines | monthly or slower | `--monthly` (FPPC: every search page again, about 20 minutes, then documents of new cases only; results seen before are kept in `known.tsv`) |
 | FEC, USAspending, Form 700, San Diego city | by hand | FEC: `scripts/fec_indiv.sh` per cycle (10-20 GB streamed); USAspending: move `USA_RAW/cache` aside, then fetch with `--years`; Form 700: portal exports need a person; San Diego's open data stops in 2021 |
 
 Each run ends with `REFRESH_OK` and writes `OUT/whatsnew.md` (`python -m influence.whatsnew OLD_GRAPH NEW_GRAPH NEW_OUT
@@ -218,10 +220,48 @@ to the pattern lists. Chambers of commerce and the Bollinger firm are left out o
 are labeled. `OUT/audit.txt` is `influence.audit --all` for the past 400 days (ActBlue and WinRed are left out:
 their lines are dropped on purpose and counted at the committee the money was passed to).
 
-`--snapshot DIR` saves the sources that are slow to rebuild (FEC, LDA with its raw pages, IRS 527, FI$Cal, grants,
-USAspending, Form 700 with its exports, the 990 workups) as `DIR/influence-slow-sources.tar.gz`; `--restore DIR`
+`--snapshot DIR` saves the sources that are slow to rebuild (FEC with the candidate files LD-203 matching reads, LDA
+with its raw pages, IRS 527, FI$Cal, grants, USAspending, Form 700 with its exports, the 990 workups, the LD-203 and
+FPPC downloads and the staged revocation list) as `DIR/influence-slow-sources.tar.gz`; `--restore DIR`
 unpacks it on a new machine before the run. Everything else is fetched fresh each time.
 
 Years follow the calendar: dates are accepted through next year (`normalize.LAST_YEAR`), FEC cycles run through
 the one under way, and LDA, city and USAspending fetches default to the current year. Election-day lists include
 2027-28 (`load_local`, `stage_cities`, `patterns_slate`, `stage_slate`).
+
+### Earmarks, FPPC fines, revoked exemptions and LD-203 honors (Dec 15)
+
+```
+# Budget Act "legislative priorities" (Sec. 19.56 and later), item by item, from the pubinfo archives (about a minute)
+python3 -I influence/stage_earmarks.py LEGINFO earmarks.duckdb
+# FPPC enforcement cases that ended in a fine: search pages, then one document per case as text (first pass about
+# 3 hours at one request every 2 seconds; later passes --refresh); never works around a block
+python -m influence.stage_fppc fetch FPPC_RAW [--refresh]
+python -m influence.stage_fppc stage FPPC_RAW fppc.duckdb
+# IRS Automatic Revocation of Exemption List (47 MB zip), with the IRS master files for reinstatements
+python3 -I influence/stage_revoked.py fetch REVOKED_RAW
+python3 -I influence/stage_revoked.py stage REVOKED_RAW revoked.duckdb --master IRS_DIR
+# LD-203 honorary, meeting, library and inaugural payments honoring California's members of Congress (LDA.gov API)
+python -m influence.stage_ld203 fetch LD203_RAW
+python -m influence.stage_ld203 stage LD203_RAW ld203.duckdb --fec fec.duckdb --fec-dir FEC_DIR --lda lda.duckdb \
+    --graph graph.db
+
+python -m influence.build_graph ... --earmarks earmarks.duckdb --revoked revoked.duckdb --ld203 ld203.duckdb \
+    --fppc fppc.duckdb --as-of YYYY-MM-DD
+python -m influence.patterns_earmarks graph.db OUT earmarks.duckdb bills.duckdb   # em
+python -m influence.patterns_revoked graph.db OUT revoked.duckdb                  # rv
+python -m influence.patterns_fines graph.db OUT fppc.duckdb                       # fn
+```
+
+New link types: `earmarked` (state department -> recipient, the earmark; note = purpose and Budget Act section,
+filing id `budget:<leginfo bill_id>`), `fined` (FPPC -> respondent; the penalty on the first-named respondent,
+filing id = the FPPC document), `revoked` (IRS -> organization, dated the day the exemption ended; the note says
+how it was matched and any reinstatement; filing id `irs:revoked:<EIN>`) and `honored` (payer -> member of
+Congress, LD-203 item; category = the payment kind, filing id = the LD-203 report). Each loader has `--check` to
+test it against an existing graph through `influence.harness.graph_from`, which loads a built graph's entities
+without its edges.
+
+New lead lists: `em` budget earmarks after the recipient paid lobbyists or lobbied a Budget Act bill, gave to
+sitting legislators or got behested payments, all within two years before (public bodies kept on their pages, left
+out of the list); `rv` political money moved while a group's exemption was revoked (`load_revoked.leads`); `fn`
+names fined in two or more FPPC cases, and fined people who are officers of three or more committees.

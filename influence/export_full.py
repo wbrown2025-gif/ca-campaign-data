@@ -26,13 +26,14 @@ TYPES = ["gave", "paid", "hired", "employs", "lobbied", "behested", "requested",
          "voted_yes", "voted_no", "grant", "related", "supported", "opposed",
          "fed_gave", "sponsors", "state_paid",
          # newer sources; the explorer reads labels by name from manifest.types, so new types go at the end
-         "officer", "awarded", "holds", "income", "position", "slate_support", "slate_oppose"]
+         "officer", "awarded", "holds", "income", "position", "slate_support", "slate_oppose",
+         "earmarked", "fined", "revoked", "honored"]
 NOTE_TYPES = ("paid", "hired", "employs", "behested", "requested", "behest_payer", "gift", "grant",
               "supported", "opposed", "related", "ie_support", "ie_oppose", "lobbied",
               "fed_gave", "sponsors", "state_paid", "officer", "awarded", "holds", "income", "position",
-              "slate_support", "slate_oppose")
+              "slate_support", "slate_oppose", "earmarked", "fined", "revoked", "honored")
 CAT_TYPES = ("paid", "state_paid", "fed_gave", "hired", "lobbied", "awarded",
-             "holds", "income", "position")   # rows also carry the category
+             "holds", "income", "position", "honored")   # rows also carry the category
 SPEND = {"paid": ("so", "si"), "state_paid": ("go", "gi")}         # totals by category, out and in
 BILL_NAME = re.compile(r"^([A-Z0-9]+?)\s+(\d+)\s+\((\d{4})-")
 

@@ -320,6 +320,10 @@ def main(argv=None):
     p.add_argument("--f700", help="f700.duckdb from influence.stage_f700 (officials' Form 700 statements)")
     p.add_argument("--f410", help="f410.duckdb from influence.stage_f410 (committee officers, sponsors and measures)")
     p.add_argument("--slate", help="slate.duckdb from influence.stage_slate (slate mailer organizations)")
+    p.add_argument("--earmarks", help="earmarks.duckdb from influence.stage_earmarks (Budget Act legislative priorities)")
+    p.add_argument("--revoked", help="revoked.duckdb from influence.stage_revoked (IRS automatic revocations)")
+    p.add_argument("--ld203", help="ld203.duckdb from influence.stage_ld203 (lobbyists' payments honoring members of Congress)")
+    p.add_argument("--fppc", help="fppc.duckdb from influence.stage_fppc (FPPC enforcement fines)")
     p.add_argument("--as-of", help="date of the CAL-ACCESS export, recorded in meta")
     a = p.parse_args(argv)
     src = open_source(a.nightly)
@@ -353,6 +357,10 @@ def main(argv=None):
         from .load_lda import load_lda
         load_lda(g, a.lda)
         meta["lda"] = "yes"
+    if a.ld203:    # after the FEC candidates and the LDA registrants and lobbyists it joins
+        from .load_ld203 import load_ld203
+        load_ld203(g, a.ld203)
+        meta["ld203"] = "yes"
     if a.irs527:
         from .load_527 import load_527
         load_527(g, a.irs527)
@@ -390,10 +398,22 @@ def main(argv=None):
         from .load_slate import load_slate
         load_slate(g, a.slate)
         meta["slate"] = "yes"
+    if a.earmarks:  # after fiscal and grants: departments join their agency nodes
+        from .load_earmarks import load_earmarks
+        load_earmarks(g, a.earmarks)
+        meta["earmarks"] = "yes"
+    if a.revoked:   # after every money source: it reads their ties to find money moved after a revocation
+        from .load_revoked import load_revoked
+        load_revoked(g, a.revoked, nonprofits=a.nonprofits)
+        meta["revoked"] = "yes"
     if a.as_of:
         meta["calaccess_export"] = a.as_of
     if a.stage:
         merge_people(g)
+    if a.fppc:      # after merge_people: respondents are matched to candidates and officials by full name
+        from .load_fppc import load_fppc
+        load_fppc(g, a.fppc)
+        meta["fppc"] = "yes"
     print("writing graph ...")
     g.finish(meta)
     for k, n in g.db.execute("SELECT kind, COUNT(*) FROM entities GROUP BY kind"):

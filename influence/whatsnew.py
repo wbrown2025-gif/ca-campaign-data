@@ -21,8 +21,9 @@ from datetime import date, timedelta
 
 MONEY = {"gave": "Contributions", "ie_support": "Outside spending to support", "ie_oppose": "Outside spending to oppose",
          "behested": "Behested payments", "hired": "Lobbying fees", "gift": "Gifts to officials",
-         "fed_gave": "Federal and national contributions"}
-PUBLIC = {"state_paid": "State payments to vendors", "awarded": "State and federal awards"}
+         "fed_gave": "Federal and national contributions", "honored": "Federal lobbyists' payments honoring members of Congress"}
+PUBLIC = {"state_paid": "State payments to vendors", "awarded": "State and federal awards",
+          "earmarked": "State budget earmarks", "fined": "FPPC fines"}
 MIN_DELTA = 1000
 LEAVE_OUT = re.compile(r"calchamber|\bchambers?\b(?!\s+for\s)|chamber ?pac|calasian|sacasian|bollinger", re.I)
 DISCLOSE = re.compile(r"\banthropic\b", re.I)
@@ -75,6 +76,16 @@ def receipt(fid):
         return link("https://form700search.fppc.ca.gov/", "Form 700")
     if f.startswith("grants:"):
         return link("https://data.ca.gov/dataset/california-grants-portal", "Grants Portal")
+    m = re.fullmatch(r"budget:(\d{9}[A-Z]{2,3}X?\d*)", f)
+    if m:
+        return link(f"https://leginfo.legislature.ca.gov/faces/billNavClient.xhtml?bill_id={m[1]}", "Budget Act")
+    m = re.fullmatch(r"irs:revoked:(\d{9})", f)
+    if m:
+        return link("https://apps.irs.gov/app/eos/", f"IRS search, EIN {m[1]}")
+    if re.match(r"https://(www\.)?fppc\.ca\.gov/", f):
+        return link(f, "FPPC case")
+    if re.match(r"https://lda\.gov/", f) or re.match(r"https://lda\.senate\.gov/", f):
+        return link(f, "LD-203 report")
     for pre, name in (("sf:", "San Francisco filing"), ("sd:", "San Diego filing"), ("oak:", "Oakland filing")):
         if f.startswith(pre):
             return f" ({name} {f[len(pre):].split()[0]})"

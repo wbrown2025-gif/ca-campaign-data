@@ -322,8 +322,11 @@ const XK={
  sp:{title:'Held on suspense',c:'--bill',what:"A bill died quietly in an Appropriations committee (held on the suspense file, with no recorded vote) after its opponents gave to the committee's chair."},
  rd:{title:'Revolving door',c:'--lob',what:"Legislative staff and lawmakers who later registered as lobbyists."},
  ga:{title:'Gut-and-amend',c:'--bill',what:"A bill whose original text was stripped out and replaced with a different proposal, often late in the session."},
- sl:{title:'Slate mailers',c:'--cmte',what:"Mailers that look like voter guides, where candidates and campaigns pay to be listed."}};
-const GROUP_ORDER=['vm','x.aw','sv','x.f7','x.sp','x.ab','dm','x.rd','bu','dmi','x.ga','llc','x.sl','x.of','x.awg'];
+ sl:{title:'Slate mailers',c:'--cmte',what:"Mailers that look like voter guides, where candidates and campaigns pay to be listed."},
+ em:{title:'Budget earmarks after lobbying or gifts',c:'--gov',what:"A group named for money in the state budget's list of legislative priorities had, in the two years before, paid lobbyists or lobbied a budget bill, given to lawmakers' campaigns, or been paid behested payments an official asked donors to make."},
+ rv:{title:'Money while tax-exempt status was revoked',c:'--org',what:"A group gave, spent or took political money after the IRS revoked its tax exemption for not filing a return three years in a row, and before it was reinstated."},
+ fn:{title:'Fined by the FPPC more than once',c:'--off',what:"A committee, candidate, person or company named in two or more cases at the state's ethics agency (FPPC) that ended in a fine, or a fined person who is treasurer or officer of three or more committees."}};
+const GROUP_ORDER=['vm','x.aw','x.em','sv','x.f7','x.sp','x.ab','dm','x.rv','x.rd','bu','dmi','x.ga','llc','x.sl','x.of','x.fn','x.awg'];
 const HEDGE=/\b(common|commonly|ordinary|routine|legal|often|usually|mostly|many|rarely|weaker|by itself|on its own|does not|do not|don't|doesn't|can share|leads to read|not explanations|check)\b/i;
 function splitDesc(d){d=String(d||'').trim();if(!d)return['',''];const ss=d.replace(/([.!?])\s+(?=[A-Z(])/g,'$1\u0001').split('\u0001');let i=ss.findIndex((s,j)=>j>0&&HEDGE.test(s));
  if(i<0)return[d,''];return[ss.slice(0,i).join(' '),ss.slice(i).join(' ')]}
