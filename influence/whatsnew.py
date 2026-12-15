@@ -3,9 +3,11 @@
     python -m influence.whatsnew OLD_GRAPH NEW_GRAPH NEW_OUT [OLD_OUT] [--days 180] [--top 25]
 
 Writes NEW_OUT/whatsnew.md (Markdown) and prints where it went. Entity ids differ from build to build, so ties are
-matched on each end's kind and normalized name. A tie counts as new money when its total grew by $1,000 or more and
-its latest date is within --days of the older build's CAL-ACCESS export date (older money that only moved to another
-spelling would otherwise look new). OLD_OUT and NEW_OUT are export folders: with both, the headline rows of the newer
+matched on each end's kind and normalized name, filer id or exact name, so a name that a fix re-keyed or merged keeps
+its history ('firm' and 'org' count as one kind). A tie counts as new money when its total grew by $1,000 or more,
+its latest date is within --days of the older build's CAL-ACCESS export date, and, when its records carry filing
+ids, its records dated within those days in filings the older build did not have add up to $1,000 or more (older
+money that only moved to another spelling or name, or that a rebuild counted differently, would otherwise look new). OLD_OUT and NEW_OUT are export folders: with both, the headline rows of the newer
 pattern lists (patterns.KEY.json) that were not in the older build are listed too.
 
 Everything here is a pointer to filings to read, not a finding. Project rules apply: chambers of commerce and the
@@ -31,6 +33,37 @@ DISCLOSE = re.compile(r"\banthropic\b", re.I)
 
 def keep(*texts):
     return not any(LEAVE_OUT.search(t or "") for t in texts)
+
+
+def kinds(k):
+    """SQL for the kinds a name of kind k may have in the other build: 'firm' and 'org' are matched as one."""
+    return f"{k}, CASE {k} WHEN 'firm' THEN 'org' WHEN 'org' THEN 'firm' ELSE {k} END"
+
+
+def match_old(con):
+    """TEMP table match_old(new_id, old_id): each name in this build and the names it was in the older build, by
+    kind and normalized name, kind and filer id (ext_id), or kind and exact name (two older names merged into one)."""
+    con.execute("DROP TABLE IF EXISTS temp.match_old")
+    con.execute(f"""CREATE TEMP TABLE match_old AS
+        SELECT e.id AS new_id, os.id AS old_id FROM main.entities e
+          JOIN o.entities os ON os.kind IN ({kinds('e.kind')}) AND os.norm = e.norm
+        UNION
+        SELECT e.id, os.id FROM main.entities e
+          JOIN o.entities os ON os.ext_id = e.ext_id AND os.kind IN ({kinds('e.kind')})
+        WHERE coalesce(e.ext_id, '') != ''
+        UNION
+        SELECT e.id, os.id FROM main.entities e
+          JOIN o.entities os ON os.name = e.name AND os.kind IN ({kinds('e.kind')})""")
+    con.execute("CREATE INDEX temp.ix_match_old ON match_old(new_id)")
+
+
+def old_filings(con, types):
+    """TEMP table old_filings(type, filing_id): the filings the older build's ties of these types came from."""
+    con.execute("DROP TABLE IF EXISTS temp.old_filings")
+    q = ",".join("?" * len(types))
+    con.execute(f"""CREATE TEMP TABLE old_filings AS SELECT DISTINCT type, filing_id FROM o.edges
+                    WHERE type IN ({q}) AND filing_id IS NOT NULL""", list(types))
+    con.execute("CREATE INDEX temp.ix_old_filings ON old_filings(type, filing_id)")
 
 
 def label(*texts):
@@ -98,13 +131,28 @@ def grown(con, types, cutoff, top):
     for t in types:
         rows = con.execute("""
             SELECT se.name, de.name, l.total, l.last_date, l.src, l.dst,
-                   (SELECT ol.total FROM o.entities os, o.entities od, o.links ol
-                     WHERE os.kind = se.kind AND os.norm = se.norm AND od.kind = de.kind AND od.norm = de.norm
-                       AND ol.src = os.id AND ol.dst = od.id AND ol.type = l.type) AS before
+                   (SELECT sum(ol.total) FROM match_old ms, match_old md, o.links ol
+                     WHERE ms.new_id = l.src AND md.new_id = l.dst
+                       AND ol.src = ms.old_id AND ol.dst = md.old_id AND ol.type = l.type) AS before
             FROM links l JOIN entities se ON se.id = l.src JOIN entities de ON de.id = l.dst
             WHERE l.type = ? AND l.last_date >= ?""", (t, cutoff)).fetchall()
         rows = [(a, b, tot, ld, s, d, bef or 0.0) for a, b, tot, ld, s, d, bef in rows
                 if (tot or 0) - (bef or 0) >= MIN_DELTA and keep(a, b)]
+        # a tie whose records carry filing ids is new money only as far as records dated after the cutoff, in filings
+        # the older build did not have, say: other growth is a rebuild that merged, re-keyed or de-duplicated records
+        kept = []
+        for a, b, tot, ld, s, d, bef in rows:
+            n_f, fresh = con.execute("""
+                SELECT count(x.filing_id), coalesce(sum(CASE WHEN x.filing_id IS NOT NULL AND x.date >= ? AND NOT EXISTS (
+                         SELECT 1 FROM old_filings f WHERE f.type = x.type AND f.filing_id = x.filing_id)
+                       THEN x.amount END), 0)
+                FROM edges x WHERE x.src = ? AND x.type = ? AND x.dst = ?""", (cutoff, s, t, d)).fetchone()
+            if n_f:
+                if fresh < MIN_DELTA:
+                    continue
+                bef = max((tot or 0) - fresh, 0.0)
+            kept.append((a, b, tot, ld, s, d, bef))
+        rows = kept
         rows.sort(key=lambda r: -((r[2] or 0) - r[6]))
         out[t] = (len(rows), sum((r[2] or 0) - r[6] for r in rows), rows[:top])
     return out
@@ -159,6 +207,8 @@ def main(argv=None):
 
     con = sqlite3.connect(new_graph)
     con.execute("ATTACH DATABASE ? AS o", (old_graph,))
+    match_old(con)
+    old_filings(con, list(MONEY) + list(PUBLIC))
     m_old, m_new = meta(con, "o"), meta(con)
     old_date, new_date = as_of(m_old), as_of(m_new)
     cutoff = (old_date - timedelta(days=days)).isoformat()
@@ -207,9 +257,9 @@ def main(argv=None):
         SELECT be.id, be.name, ce.name
         FROM links l JOIN entities be ON be.id = l.dst AND be.kind = 'bill' JOIN entities ce ON ce.id = l.src
         WHERE l.type = 'lobbied' AND ce.kind != 'firm' AND l.last_date >= ?
-          AND NOT EXISTS (SELECT 1 FROM o.entities os, o.entities ob2, o.links ol
-                          WHERE os.kind = ce.kind AND os.norm = ce.norm AND ob2.kind = 'bill' AND ob2.norm = be.norm
-                            AND ol.src = os.id AND ol.dst = ob2.id AND ol.type = 'lobbied')""", (cutoff,)):
+          AND NOT EXISTS (SELECT 1 FROM match_old ms, o.entities ob2, o.links ol
+                          WHERE ms.new_id = ce.id AND ob2.kind = 'bill' AND ob2.norm = be.norm
+                            AND ol.src = ms.old_id AND ol.dst = ob2.id AND ol.type = 'lobbied')""", (cutoff,)):
         by_bill.setdefault((bid, bname), []).append(client)
     lob = sorted(by_bill.items(), key=lambda kv: -len(kv[1]))[:top]
     if lob:
