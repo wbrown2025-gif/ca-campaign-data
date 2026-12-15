@@ -240,6 +240,8 @@ EOF
   swap "$D/ld203/ld203.new.duckdb" "$D/ld203/ld203.duckdb"
 
   step "FPPC fines"
+  # a fetch started by hand (the first pass takes hours) finishes first: two at once would fetch the same cases
+  while pgrep -f "^python3 -m influence.stage_fppc fetch" > /dev/null; do echo "waiting for a running FPPC fetch"; sleep 120; done
   # the search is read again from page 1 (new cases land anywhere in its order); results seen before are kept
   python3 -m influence.stage_fppc fetch "$D/fppc/raw" --refresh \
     || echo "FPPC fetch stopped early (see $D/fppc/raw/fetch.log): staging what is on disk"
