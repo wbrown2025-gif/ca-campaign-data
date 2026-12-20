@@ -57,7 +57,7 @@ swap() { [ -s "$1" ] && mv "$1" "$2"; }
 SLOW="fec.duckdb lda.duckdb lda/raw irs527/irs527.duckdb fiscal/fiscal.duckdb grants/grants.duckdb
       usaspending/usaspending.duckdb f700/f700.duckdb f700/raw nonprofits_full.json
       fec/cn20 fec/cn22 fec/cn24 fec/cn26 fec/cn28 ld203/raw ld203/ld203.duckdb fppc/raw fppc/fppc.duckdb
-      revoked/revoked.duckdb"
+      revoked/revoked.duckdb cities/raw/san_diego positions.duckdb"
 
 step "start (monthly=$MONTHLY, rebuild=$REBUILD)"
 if [ -n "$RESTORE" ] && [ ! -s "$D/fec.duckdb" ]; then
@@ -230,9 +230,14 @@ EOF
   for y in $(seq $(( Y - 3 )) "$Y"); do
     get "https://apps.irs.gov/pub/epostcard/990/xml/$y/index_$y.csv" "$D/irs/index_$y.csv" || echo "no index for $y yet"
   done
-  # the graph from the last build already has every organization this build will (new grantees included)
-  python3 -m influence.nonprofits_bulk "$D/graph.db" "$D/irs" "$D/nonprofits_full.new.json"
-  swap "$D/nonprofits_full.new.json" "$D/nonprofits_full.json"
+  # the graph from the last build already has every organization this build will (new grantees included); on a
+  # new machine there is none yet, so the restored workups stay until the next monthly run
+  if [ -s "$D/graph.db" ]; then
+    python3 -m influence.nonprofits_bulk "$D/graph.db" "$D/irs" "$D/nonprofits_full.new.json"
+    swap "$D/nonprofits_full.new.json" "$D/nonprofits_full.json"
+  else
+    echo "no graph yet: keeping the restored 990 workups"
+  fi
 
   step "IRS automatic revocations of tax exemption"
   mkdir -p "$D/revoked/raw"
@@ -243,10 +248,14 @@ EOF
 
   step "federal lobbyists' LD-203 payments honoring California's members of Congress"
   python3 -m influence.stage_ld203 fetch "$D/ld203/raw" || echo "LD-203 fetch stopped early: staging what is on disk"
-  rm -f "$D/ld203/ld203.new.duckdb"
-  python3 -m influence.stage_ld203 stage "$D/ld203/raw" "$D/ld203/ld203.new.duckdb" --fec "$D/fec.duckdb" \
-    --fec-dir "$D/fec" --lda "$D/lda.duckdb" --graph "$D/graph.db"
-  swap "$D/ld203/ld203.new.duckdb" "$D/ld203/ld203.duckdb"
+  if [ -s "$D/graph.db" ]; then           # members are matched against the last build's graph
+    rm -f "$D/ld203/ld203.new.duckdb"
+    python3 -m influence.stage_ld203 stage "$D/ld203/raw" "$D/ld203/ld203.new.duckdb" --fec "$D/fec.duckdb" \
+      --fec-dir "$D/fec" --lda "$D/lda.duckdb" --graph "$D/graph.db"
+    swap "$D/ld203/ld203.new.duckdb" "$D/ld203/ld203.duckdb"
+  else
+    echo "no graph yet: keeping the restored LD-203 stage"
+  fi
 
   step "FPPC fines"
   # a fetch started by hand (the first pass takes hours) finishes first: two at once would fetch the same cases
