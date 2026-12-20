@@ -290,8 +290,16 @@ def nonprofit_ties(g, book, rec, e, cnt):
     for t in rec.get("related_tx", []):
         tx.setdefault(org_key(t["name"]), []).append(t)
     seen = set()
-    for rel in rec.get("related", []):
-        if org_key(rel["name"]) == me:
+    rels = rec.get("related", [])
+    # A big family (housing or hospital groups) has each member list every sibling: past 100, link only the groups
+    # it controls, its own parents, political groups and the ones money moved with (the card still lists them).
+    parents = {org_key(x["controller"]) for x in rels if x.get("controller")} if len(rels) > 100 else set()
+    for rel in rels:
+        k = org_key(rel["name"])
+        if k == me:
+            continue
+        if len(rels) > 100 and not ((rel.get("control") or "").lower() in ("true", "1", "x") or k in tx or k in parents
+                                    or (rel.get("code") or "").replace(" ", "").upper().startswith("527")):
             continue
         dst = book.org(rel["name"], rel.get("city"), rel.get("state"), rel.get("ein"), N)
         if not dst or dst == e:
