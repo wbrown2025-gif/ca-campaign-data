@@ -5,7 +5,8 @@
 Writes, gzip-compressed:
   names.txt.gz      one line per entity in rank order: kind code, name, city (tab separated)
   names/            the same names split for the page: h0, h1 and cNN.txt.gz (see influence/name_chunks.py)
-  adj/NNN.json.gz   adjacency shards: {"start": first rank, "e": [entity, ...]}
+  adj/NNN.json.gz   adjacency shards: {"start": first rank, "e": [entity, ...]}; each link group's rows are packed
+                    column by column (see pack_rows) and the page unpacks them
   manifest.json     shard start ranks, link vocabulary, build info
 
 Entities are renumbered 0..N by importance (money moved plus number of links), so the
@@ -13,7 +14,7 @@ browser's search shows the biggest matches first. Each entity's links are groupe
 type and direction; a group keeps its CAP largest links and reports the count and total
 of the whole group, so a committee with 90,000 donors still shows every donor's sum.
 """
-import gzip, json, os, re, sqlite3, sys, time
+import datetime, gzip, json, os, re, sqlite3, sys, time
 
 import duckdb
 import pandas as pd
@@ -61,6 +62,67 @@ def ymd(s):
         return int(s[:4] + s[5:7] + s[8:10])
     except ValueError:
         return 0
+
+
+EPOCH = datetime.date(1980, 1, 1)
+FEC_COMMITTEE = re.compile(r"^C\d{8}$")
+
+
+def day(y):
+    """A yyyymmdd number as days since 1979-12-31 (1 = Jan 1, 1980); 0 for no date; None for a date the scheme
+    can't hold (before 1980 or not a real date), which pack_rows then keeps as it was."""
+    if not y:
+        return 0
+    try:
+        d = datetime.date(y // 10000, y // 100 % 100, y % 100)
+    except ValueError:
+        return None
+    return (d - EPOCH).days + 1 if d >= EPOCH else None
+
+
+def pack_rows(rows):
+    """One link group's rows, [other, amount, n, first, last, filing, note, category], packed column by column,
+    which compresses about a fifth smaller than row by row:
+      o  the other entities' ranks, sorted, each as its gap from the one before
+      a  amounts; n  link counts (left out when all 1)
+      d  first dates as day numbers (see day); e  last dates as days after the first (absolute when there is
+         no first date); a date day() can't hold stays a yyyymmdd string
+      f  filing ids (all-digit ones up to 15 digits as numbers); t  notes; c  categories
+    A column that is all empty is left out. The page rebuilds the rows and sorts them back into the export's
+    order: amount, then last date, newest first, then rank."""
+    rows = sorted(rows, key=lambda r: r[0])
+    col = lambda i, dflt=None: [r[i] if len(r) > i else dflt for r in rows]
+    out, prev, gaps = {}, 0, []
+    for r in rows:
+        gaps.append(r[0] - prev)
+        prev = r[0]
+    out["o"] = gaps
+    a = col(1)
+    if any(x is not None for x in a):
+        out["a"] = a
+    n = col(2, 1)
+    if any(x != 1 for x in n):
+        out["n"] = n
+    d, e = [], []
+    for y0, y1 in zip(col(3, 0), col(4, 0)):
+        a0, b0 = day(y0), day(y1)
+        x = str(y0) if a0 is None else a0
+        d.append(x)
+        e.append(str(y1) if b0 is None else (b0 - x if isinstance(x, int) and x > 0 and b0 > 0 else b0))
+    if any(d):
+        out["d"] = d
+    if any(e):
+        out["e"] = e
+    f = [int(x) if isinstance(x, str) and x.isdigit() and len(x) <= 15 and x[0] != "0" else x for x in col(5)]
+    if any(x is not None for x in f):
+        out["f"] = f
+    t = col(6)
+    if any(x is not None for x in t):
+        out["t"] = t
+    c = col(7)
+    if any(x is not None for x in c):
+        out["c"] = c
+    return out
 
 
 def main(argv=None):
@@ -173,11 +235,15 @@ def main(argv=None):
             eid = ids.get(rec.get("norm"))
             if eid in r_of:
                 p = {k: R0(rec[k]) for k in keep if rec.get(k) not in (None, "", [], False)}
+                # the ten best paid; the page lists the rest from the officer links (filing id = object_id)
+                offs = sorted(rec.get("officers", []), key=lambda o: -((o.get("comp") or 0) + (o.get("rel_comp") or 0)))
                 p["officers"] = [[o["name"], o.get("title"), round(o.get("comp") or 0), o.get("roles") or "",
-                                  round(o.get("rel_comp") or 0)] for o in rec.get("officers", [])[:25]]
+                                  round(o.get("rel_comp") or 0)] for o in offs[:10]]
+                if len(offs) > 10:
+                    p["officers_n"] = len(offs)
                 p["contractors"] = [[c["name"], c.get("services"), round(c.get("amount") or 0)] for c in rec.get("contractors", [])[:8]]
                 if rec.get("mission"):
-                    p["mission"] = rec["mission"][:600]
+                    p["mission"] = rec["mission"][:400]
                 fl = {k: 1 for k, v in (rec.get("flags") or {}).items() if v}
                 for k in ("coi_policy", "whistleblower", "audited"):     # these matter when the answer is no
                     if (rec.get("flags") or {}).get(k) is False:
@@ -186,7 +252,7 @@ def main(argv=None):
                 if fl:
                     p["flags"] = fl
                 if rec.get("notes"):
-                    p["notes"] = {k: v[:700] for k, v in rec["notes"].items() if (rec.get("flags") or {}).get(k)}
+                    p["notes"] = {k: v[:500] for k, v in rec["notes"].items() if (rec.get("flags") or {}).get(k)}
                     if not p["notes"]:
                         del p["notes"]
                 nosee = lambda t: "" if re.match(r"^\s*(SEE|REFER)\b", t or "", re.I) else (t or "")   # 'See Part V'
@@ -216,7 +282,7 @@ def main(argv=None):
                                 (x.get("activity") or "")[:80], {c: round(v) for c, v in mv.items() if v}])
                 rel.sort(key=lambda r: (-sum(r[6].values()), r[1] != "exempt", r[0]))
                 if rel:
-                    p["related"] = rel[:25]
+                    p["related"] = rel[:15]
                     p["related_n"] = len(rec.get("related", []))
                 ev = [[" / ".join(x.get("names") or []), round(x.get("gross") or 0), round(x.get("net") or 0)]
                       for x in rec.get("events", [])[:2] if x.get("gross")]
@@ -284,7 +350,8 @@ def main(argv=None):
         rec = dict(info[me])
         gs = []
         for code, di, cnt, tot in groups.get(me, []):
-            gs.append([code, di, cnt, tot, rowsets.get((code, di), [])])
+            rows = rowsets.get((code, di), [])
+            gs.append([code, di, cnt, tot, pack_rows(rows) if rows else []])
         rec["g"] = gs
         if me in spend:
             rec.update(spend[me])
@@ -307,6 +374,13 @@ def main(argv=None):
                         emit(nxt, {}); nxt += 1
                     emit(curme, rowsets); nxt = curme + 1
                 curme, rowsets = me, {}
+            if t == "fed_gave" and di == 0 and f:
+                # a donor's federal gift: the receipt is the FEC's list of this donor's gifts to the committee (the
+                # page builds it from the committee's id), which packs far smaller than one image number per gift;
+                # the committee's own page keeps each gift's image number
+                cx = info[other].get("x", "") if other < len(info) else ""
+                if FEC_COMMITTEE.match(cx):
+                    f = cx
             row = [other, round(total) if total is not None else None, nn or 1, ymd(fd), ymd(ld), f or None]
             if t in NOTE_TYPES:
                 txt = (note or "").strip()

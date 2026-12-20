@@ -57,7 +57,7 @@ def year_of(rec, date=None):
 
 
 def short_kind(rec):
-    k = rec.get("kind") or "nonprofit"
+    k = (rec.get("kind") or "nonprofit").replace("trade association or chamber", "trade association")
     return re.sub(r"^501\(c\)\(\d+\) ", "", k) if rec.get("subsection") else k
 
 
@@ -74,7 +74,7 @@ class Book:
         self.top = []
 
     def put(self, row, amt, when, text, fid, other):
-        if row is None:
+        if row is None or LEAVE_OUT.search(text):      # also an insider or payee left out by project rule
             return
         s = self.P[row]
         s[0] += 1
@@ -83,7 +83,7 @@ class Book:
 
     def write(self, out, key, title, desc):
         lab = lambda t: ("[Anthropic] " + t) if DISCLOSE.search(t) and not t.startswith("[Anthropic]") else t
-        self.top = [[r, a, lab(t)] for r, a, t in self.top]
+        self.top = [[r, a, lab(t)] for r, a, t in self.top if not LEAVE_OUT.search(t)]
         for s in self.P.values():
             s[2] = [(a, w, [lab(x[0])] + x[1:]) for a, w, x in s[2]]
         self.top.sort(key=lambda x: -x[1])

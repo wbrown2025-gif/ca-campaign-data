@@ -70,8 +70,28 @@ static shards (names list plus 72 adjacency shards, gzip). `web/explorer.html` r
 search any of the 1.1 million names, get an automatic briefing (donors, recipients, co-funders,
 lobbying firms and clients, bills and who else lobbies them, behests, gifts, outside spending,
 lobbying interests that also fund a bill's author), a network map, and a chain tracer between
-two names. The artifact host only serves text types, so the published copy stores each .gz file
-base64-encoded as .b64.txt (`base64 -w0 f.json.gz > f.b64.txt`); the page decodes either form.
+two names. The artifact host only serves text types, so the published copy stores each .gz file as text:
+the shards as base85 (`adj/NNN.b85.txt`, Python's `base64.b85encode`), everything else as base64 (`.b64.txt`);
+`scripts/to_b64.sh OUT OUT/pub` writes them, and the page also reads the raw `.gz` build.
+
+### Size limit (Dec 20)
+
+The host holds at most 256 MiB in one version of an artifact, every file counted. With the full 990 data the
+shards alone came to 260 MiB as base64, so three changes pack them without dropping anything:
+
+- `export_full.pack_rows` stores each link group column by column: ranks sorted and kept as gaps, dates as day
+  numbers (the last date as days after the first), filing ids that are plain numbers as numbers. The page's
+  `unpackRows` rebuilds the rows and sorts them back (amount, then newest, then rank). About 13% smaller.
+- `to_b64.sh` squeezes every gzip file again with libdeflate at level 12 (the `deflate` package; still plain gzip,
+  6-10% smaller than gzip -9) and writes the shards as base85, a quarter bigger than the gzip file where base64 is a
+  third.
+- A donor's federal gift row carries the committee's FEC id instead of one image number per gift; the page links it
+  to the FEC's list of that donor's gifts to that committee. The committee's own page keeps each image number. The
+  nonprofit card keeps its ten best-paid officers; the page lists the rest from the officer links of the same filing.
+
+Dec 20 build: 234 MiB in 311 files. `to_b64.sh` stops with `TOO_BIG` (exit 3) when the folder to publish is over
+`PUB_LIMIT_MIB` (default 250), before anything is published. If that happens, trim the export: the biggest parts
+are federal gifts (about a fifth of the shards), notes and filing ids (a sixth each) and the nonprofit cards (a seventh).
 
 ### Fast start and search (Dec 20)
 
@@ -228,7 +248,7 @@ One script fetches the newest filings, restages them, rebuilds the graph and pre
 setsid nohup bash scripts/refresh.sh --out OUT > refresh.log 2>&1 &              # weekly sources, about an hour
 setsid nohup bash scripts/refresh.sh --monthly --out OUT --snapshot DIR > refresh.log 2>&1 &
 setsid nohup bash scripts/refresh.sh --rebuild --out OUT > rebuild.log 2>&1 &   # no downloads: graph onward, ~15 min
-python3 scripts/plan_chunks.py OUT/pub WORK     # WORK/chunk0.json ...: one publish call each, shards first
+python3 scripts/plan_chunks.py OUT/pub WORK OUT.prev/pub   # WORK/chunkN.json (+ chunkN.remove.json): one publish call each
 ```
 
 `--rebuild` is for a fix to a loader or finder after a refresh: it rebuilds the graph, export, lead lists and pages

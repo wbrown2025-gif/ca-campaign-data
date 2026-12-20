@@ -37,7 +37,7 @@ GT = "https://gt990datalake-rawdata.s3.amazonaws.com/EfileData/XmlFiles/{}_publi
 IRS = "https://apps.irs.gov/pub/epostcard/990/xml/{}/{}.zip"
 UA = {"User-Agent": "influence-map research script"}
 SUBSECTION = {"03": "501(c)(3) charity", "04": "501(c)(4) social welfare group", "05": "501(c)(5) labor or farm group",
-              "06": "501(c)(6) trade association or chamber", "07": "501(c)(7) social club", "08": "501(c)(8) fraternal society",
+              "06": "501(c)(6) trade association or business league", "07": "501(c)(7) social club", "08": "501(c)(8) fraternal society",
               "19": "501(c)(19) veterans group", "13": "501(c)(13) cemetery", "02": "501(c)(2) title-holding company",
               "25": "501(c)(25) title-holding company", "12": "501(c)(12) cooperative"}
 
