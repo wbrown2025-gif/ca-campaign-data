@@ -7,21 +7,22 @@
 <meta name="claude:search" content="Search any person, company, committee, candidate, lobbying firm, official, nonprofit or bill in California's public campaign, lobbying, behested payment, bill and 990 records. Each name gets a briefing of who funds it, who it funds, who lobbies for it, the officials around it and the people who show up alongside it, a network map, a money flow view, and a tool that compares two names and finds the chain between them. Styled like a survey map.">
 <script src="flow.js" defer id="flowjs"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&family=Source+Serif+4:opsz,wght@8..60,600;8..60,700&display=swap" rel="stylesheet">
 <style>
 /* VOICE an investigations desk: plain, exact, every line traceable to a filing
-   IDEA a survey map of California influence: search a place name, get its sheet
-   COLOUR land #fbfbf2, sea #bfe3ee header, ink #13242e, contour brown money, route magenta lobbying
-   TYPE Overpass 800 headings and figures, Overpass text
-   LAYOUT sticky sea bar with search on every page; profile: summary first, map beside it, money flow, then every tie
-   in filterable tables. Phone: stacked, menu button */
-:root{color-scheme:light dark;--bg:light-dark(#fbfbf2,#0d1c24);--sea:light-dark(#bfe3ee,#12303d);--ink:light-dark(#13242e,#e6eef0);--mute:light-dark(#53646c,#9db0b7);--rule:light-dark(#d9dccd,#25414d);--panel:light-dark(#ffffff,#10252f);--money:light-dark(#a8551b,#e08a4a);--lob:light-dark(#d6127e,#ff5fae);--cmte:light-dark(#1f6f9a,#5fb6e6);--org:light-dark(#5b6b73,#9fb0b8);--bill:light-dark(#6b48a8,#b49cf0);--off:light-dark(#2f7d32,#7fd483);--per:light-dark(#13242e,#e6eef0);--gov:light-dark(#8a6400,#e0b84a);--toph:64px}
+   IDEA a newspaper's records desk: white page, black type, one red for what matters
+   COLOUR white page and panels, ink #121212, red #e3120b for the mark and the rule, dark red links; kinds of names
+     keep their own quiet colours (committees slate, money brown, lobbying red, officials green, bills purple)
+   TYPE Source Serif 4 headings, Inter text and figures
+   LAYOUT sticky white bar with a red rule and search on every page; profile: summary first, map beside it, money flow,
+   then every tie in filterable tables. Phone: stacked, menu button */
+:root{color-scheme:light dark;--bg:light-dark(#f6f6f4,#0f1417);--sea:light-dark(#ffffff,#151c20);--ink:light-dark(#121212,#eceff0);--mute:light-dark(#5b6166,#9ba6ab);--rule:light-dark(#e0e0db,#2a353b);--panel:light-dark(#ffffff,#151c20);--accent:light-dark(#e3120b,#ff5a4f);--link:light-dark(#a3121b,#ff8f85);--money:light-dark(#9a5a12,#e0a050);--lob:light-dark(#c8102e,#ff6b6b);--cmte:light-dark(#2e6f8e,#6fb3d2);--org:light-dark(#6b7378,#a3adb2);--bill:light-dark(#6d4c9f,#b49cf0);--off:light-dark(#2e7d32,#7fd483);--per:light-dark(#121212,#eceff0);--gov:light-dark(#8a6400,#e0b84a);--toph:68px}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0}
 html{scroll-padding-top:calc(var(--toph) + 8px)}
-body{background:var(--bg);color:var(--ink);font:16px/1.55 Overpass,system-ui,sans-serif;overflow-x:clip}
-h1,h2,h3{font-weight:800;line-height:1.1;letter-spacing:-.02em;margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:'Source Serif 4',Georgia,serif;font-weight:700;line-height:1.1;letter-spacing:-.01em;margin:0}
 h1{font-size:clamp(28px,4vw,44px);text-wrap:balance}
 h2{font-size:clamp(21px,2.3vw,28px);margin-bottom:8px;text-wrap:balance}
 h3{font-size:18px;margin:0 0 6px}
@@ -31,16 +32,16 @@ a{color:inherit}
 .skip{position:absolute;left:-9999px;top:6px;z-index:100;background:var(--panel);color:var(--ink);padding:8px 12px;border-radius:6px}.skip:focus{left:8px}
 .band{padding:clamp(18px,3vw,40px) max(4vw,16px)}
 .wrap{max-width:1360px;margin:0 auto}
-input:focus-visible,button:focus-visible,select:focus-visible,a:focus-visible,summary:focus-visible,canvas:focus-visible,[tabindex]:focus-visible{outline:3px solid var(--lob);outline-offset:2px}
+input:focus-visible,button:focus-visible,select:focus-visible,a:focus-visible,summary:focus-visible,canvas:focus-visible,[tabindex]:focus-visible{outline:3px solid var(--link);outline-offset:2px}
 /* top bar */
-.top{position:sticky;top:0;z-index:40;background:var(--sea);border-bottom:1px solid var(--rule);transition:transform .2s}
+.top{position:sticky;top:0;z-index:40;background:var(--sea);border-top:4px solid var(--accent);border-bottom:1px solid var(--rule);transition:transform .2s}
 .top.hide{transform:translateY(-100%)}
 .topbar{display:flex;align-items:center;gap:10px 18px;padding:8px max(3vw,12px);max-width:1440px;margin:0 auto;position:relative}
 .brand{display:flex;align-items:center;gap:8px;font-weight:800;text-decoration:none;white-space:nowrap;font-size:17px;letter-spacing:-.01em;flex:none}
-.logo{color:var(--money);font-size:20px;line-height:1}
+.logo{color:var(--accent);font-size:20px;line-height:1}
 .sbox{position:relative;flex:1 1 300px;max-width:720px;display:flex;gap:6px}
-.sbox input{flex:1;font:16px Overpass,sans-serif;padding:9px 14px;border:1px solid var(--rule);border-radius:8px;background:var(--panel);color:var(--ink);min-height:44px;width:100%}
-.sbox select,.tbar select,.yb select{font:14px Overpass,sans-serif;border:1px solid var(--rule);border-radius:8px;background:var(--panel);color:var(--ink);min-height:44px;padding:0 8px}
+.sbox input{flex:1;font:16px Inter,sans-serif;padding:9px 14px;border:1px solid var(--rule);border-radius:8px;background:var(--panel);color:var(--ink);min-height:44px;width:100%}
+.sbox select,.tbar select,.yb select{font:14px Inter,sans-serif;border:1px solid var(--rule);border-radius:8px;background:var(--panel);color:var(--ink);min-height:44px;padding:0 8px}
 .sbox select{max-width:12em}
 .nav{display:flex;gap:2px 14px;align-items:center;flex-wrap:nowrap;margin-left:auto;flex:none}
 .nav>a,.nav summary{font-weight:600;font-size:15px;text-decoration:none;padding:8px 2px;cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;min-height:44px}
@@ -49,46 +50,49 @@ input:focus-visible,button:focus-visible,select:focus-visible,a:focus-visible,su
 .recent{position:relative}.recent summary{list-style:none}.recent summary::-webkit-details-marker{display:none}.recent summary::after{content:'▾';margin-left:4px;font-size:12px}
 .menu{position:absolute;right:0;top:100%;z-index:50;background:var(--panel);border:1px solid var(--rule);border-radius:8px;box-shadow:0 8px 30px rgb(0 0 0/.14);padding:6px;min-width:260px;max-width:min(380px,90vw);display:flex;flex-direction:column}
 .menu a{display:block;padding:8px 10px;text-decoration:none;border-radius:6px}.menu a:hover{background:var(--bg)}
-#menubtn{display:none;font:600 15px Overpass,sans-serif;border:1px solid var(--rule);background:var(--panel);color:var(--ink);border-radius:8px;min-height:44px;padding:0 12px;cursor:pointer}
+#menubtn{display:none;font:600 15px Inter,sans-serif;border:1px solid var(--rule);background:var(--panel);color:var(--ink);border-radius:8px;min-height:44px;padding:0 12px;cursor:pointer}
 .boot{font-size:14px;color:var(--mute);padding:0 max(3vw,12px) 8px;max-width:1440px;margin:0 auto;display:flex;gap:10px;align-items:center}
-.boot progress{width:180px;height:8px;accent-color:var(--money)}
+.boot progress{width:180px;height:8px;accent-color:var(--accent)}
 .res{position:absolute;left:0;right:0;top:100%;margin-top:4px;background:var(--panel);border:1px solid var(--rule);border-radius:8px;max-height:min(460px,62svh);overflow:auto;z-index:45;box-shadow:0 8px 30px rgb(0 0 0/.14)}
-.res button{display:flex;gap:10px;align-items:baseline;width:100%;text-align:left;font:15px Overpass,sans-serif;background:none;border:0;border-bottom:1px solid var(--rule);color:var(--ink);padding:10px 14px;cursor:pointer;min-height:44px}
+.res button{display:flex;gap:10px;align-items:baseline;width:100%;text-align:left;font:15px Inter,sans-serif;background:none;border:0;border-bottom:1px solid var(--rule);color:var(--ink);padding:10px 14px;cursor:pointer;min-height:44px}
 .res button:hover,.res button[aria-selected=true]{background:var(--bg)}
 .res .k{font-size:13px;color:var(--mute);margin-left:auto;white-space:nowrap}
 .res .pad{padding:10px 14px}.res .kb{font-size:12px;border-top:0}
+.res .rn{min-width:0}.res .rn b{font-weight:800}.res .dup{display:block;font-size:12px}
+.res .seeall{font-weight:600;color:var(--link);justify-content:flex-start}
+ul.fl{list-style:none;padding:0;margin:8px 0 10px;columns:2 26em;column-gap:32px}ul.fl li{padding:5px 0;break-inside:avoid;border-bottom:1px solid var(--rule)}ul.fl b{font-weight:800}
 /* shared bits */
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
-.chip{display:inline-flex;align-items:center;gap:6px;font:14px Overpass,sans-serif;border:1px solid var(--rule);background:var(--panel);color:var(--ink);border-radius:20px;padding:6px 11px;min-height:36px;cursor:pointer;text-decoration:none}
+.chip{display:inline-flex;align-items:center;gap:6px;font:14px Inter,sans-serif;border:1px solid var(--rule);background:var(--panel);color:var(--ink);border-radius:20px;padding:6px 11px;min-height:36px;cursor:pointer;text-decoration:none}
 .dot{width:10px;height:10px;border-radius:50%;flex:none;display:inline-block}
 .figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(10em,1fr));gap:14px 24px;margin-top:22px}
 .fig1 b{display:block;font-size:clamp(22px,2.6vw,32px);font-weight:800;line-height:1.1;white-space:nowrap}
 .fig1 span{font-size:14px;color:var(--mute)}
-.btn{font:600 14px Overpass,sans-serif;border:1px solid var(--rule);background:var(--panel);color:var(--ink);border-radius:6px;padding:8px 13px;min-height:44px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;text-decoration:none}
+.btn{font:600 14px Inter,sans-serif;border:1px solid var(--rule);background:var(--panel);color:var(--ink);border-radius:6px;padding:8px 13px;min-height:44px;cursor:pointer;display:inline-flex;align-items:center;gap:6px;text-decoration:none}
 .btn.sm{min-height:36px;padding:4px 10px;font-size:13px}
-.btn.act,button.act{font:600 15px Overpass,sans-serif;background:var(--ink);color:var(--bg);border:0;border-radius:6px;padding:10px 14px;min-height:44px;cursor:pointer}
+.btn.act,button.act{font:600 15px Inter,sans-serif;background:var(--ink);color:var(--bg);border:0;border-radius:6px;padding:10px 14px;min-height:44px;cursor:pointer}
 .btn:disabled,button.act:disabled{opacity:.5;cursor:default}
-.lnk{font:inherit;background:none;border:0;color:var(--lob);cursor:pointer;padding:0;text-align:left;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:2px}
-a.lnk{color:var(--lob)}
+.lnk{font:inherit;background:none;border:0;color:var(--link);cursor:pointer;padding:0;text-align:left;text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:2px}
+a.lnk{color:var(--link)}
 .rc{font-size:13px;color:var(--mute)}
 .wait{color:var(--mute);font-size:15px}
-.wait::before{content:'';display:inline-block;width:.8em;height:.8em;border:2px solid var(--rule);border-top-color:var(--money);border-radius:50%;margin-right:8px;vertical-align:-1px;animation:spin 1s linear infinite}
+.wait::before{content:'';display:inline-block;width:.8em;height:.8em;border:2px solid var(--rule);border-top-color:var(--accent);border-radius:50%;margin-right:8px;vertical-align:-1px;animation:spin 1s linear infinite}
 .wait.done::before,.wait.err::before{display:none}
 @keyframes spin{to{transform:rotate(1turn)}}
 @media (prefers-reduced-motion:reduce){.wait::before{animation:none}html{scroll-behavior:auto}.top{transition:none}}
 .note{font-size:14px;color:var(--mute);max-width:80ch}
 .explain{font-size:14px;color:var(--mute);margin:-2px 0 8px;max-width:80ch}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;z-index:60;font-weight:600;max-width:min(640px,92vw);box-shadow:0 8px 30px rgb(0 0 0/.2)}
-.toast input{width:100%;margin-top:6px;font:14px Overpass,sans-serif;padding:6px 8px;border-radius:4px;border:0}
+.toast input{width:100%;margin-top:6px;font:14px Inter,sans-serif;padding:6px 8px;border-radius:4px;border:0}
 .flash{animation:flash 1.4s ease-out}
 @keyframes flash{from{background:color-mix(in srgb,var(--money) 22%,transparent)}to{background:transparent}}
 /* home */
-.hero{background:var(--sea);padding-top:clamp(14px,2vw,28px)}
+.hero{background:var(--sea);border-bottom:1px solid var(--rule);padding-top:clamp(14px,2vw,28px)}
 .lede{max-width:72ch;margin:10px 0 0;font-size:17px}
 .tryline{margin:14px 0 0;font-size:15px}
 .cta{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin-top:16px}
 .start{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,17em),1fr));gap:12px}
-.start button,.start a.sb{text-align:left;font:15px Overpass,sans-serif;background:var(--panel);border:1px solid var(--rule);border-radius:8px;padding:12px 14px;color:var(--ink);cursor:pointer;min-height:44px;text-decoration:none;display:block}
+.start button,.start a.sb{text-align:left;font:15px Inter,sans-serif;background:var(--panel);border:1px solid var(--rule);border-radius:8px;padding:12px 14px;color:var(--ink);cursor:pointer;min-height:44px;text-decoration:none;display:block}
 .start button b,.start a.sb b{display:block;font-size:16px}
 a.tcard{display:block;text-decoration:none;background:var(--panel);border:1px solid var(--rule);border-radius:8px;padding:12px 14px;color:var(--ink);min-height:44px}
 a.tcard b{display:block;font-size:16px}
@@ -112,7 +116,7 @@ footer{font-size:14px;color:var(--mute);border-top:1px solid var(--rule)}
 .who .ext{font-size:14px;margin-top:4px}
 .actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;align-items:center}
 .onpage{display:flex;gap:4px 16px;flex-wrap:wrap;font-size:14px;margin-top:10px;align-items:center}
-.onpage button{font:600 14px Overpass,sans-serif;background:none;border:0;color:var(--ink);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px;cursor:pointer;padding:6px 0;min-height:36px}
+.onpage button{font:600 14px Inter,sans-serif;background:none;border:0;color:var(--ink);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:3px;cursor:pointer;padding:6px 0;min-height:36px}
 .yb{padding:10px max(4vw,16px) 12px;border-bottom:1px solid var(--rule);display:flex;flex-wrap:wrap;gap:8px 18px;align-items:flex-end}
 .yb .ylab{font-size:14px;flex:1 1 100%}
 .ywrap{flex:0 1 auto;min-width:160px;max-width:100%}
@@ -156,10 +160,10 @@ details.sec+details.sec{margin-top:22px}
 .stage canvas{position:absolute;inset:0;width:100%;height:100%;cursor:grab;touch-action:none}
 .stage canvas.hov{cursor:pointer}
 .tools{position:absolute;right:12px;top:12px;display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;max-width:calc(100% - 24px)}
-.tools button{min-width:44px;height:44px;font:600 15px Overpass,sans-serif;border:1px solid var(--rule);background:var(--panel);color:var(--ink);border-radius:6px;cursor:pointer;padding:0 10px}
+.tools button{min-width:44px;height:44px;font:600 15px Inter,sans-serif;border:1px solid var(--rule);background:var(--panel);color:var(--ink);border-radius:6px;cursor:pointer;padding:0 10px}
 .legend{position:absolute;left:12px;top:12px;display:flex;flex-direction:column;gap:2px;font-size:13px;background:color-mix(in srgb,var(--bg) 88%,transparent);padding:6px 8px;border-radius:6px;max-width:46%}
 .legend span,.legend button{display:flex;align-items:center;gap:6px}
-.legend button{font:13px Overpass,sans-serif;background:none;border:0;color:var(--ink);padding:2px 0;cursor:pointer;text-align:left}
+.legend button{font:13px Inter,sans-serif;background:none;border:0;color:var(--ink);padding:2px 0;cursor:pointer;text-align:left}
 .legend button[aria-pressed=false]{opacity:.4;text-decoration:line-through}
 .card{position:absolute;right:12px;bottom:44px;width:min(330px,calc(100% - 24px));background:var(--panel);border:1px solid var(--rule);border-radius:8px;padding:12px 14px;font-size:14px;box-shadow:0 8px 30px rgb(0 0 0/.14);max-height:calc(100% - 70px);overflow:auto;z-index:5}
 .card .row2{display:flex;gap:8px 14px;margin-top:10px;flex-wrap:wrap;align-items:center}
@@ -170,10 +174,10 @@ details.sec+details.sec{margin-top:22px}
 #flowview{margin-top:8px;min-height:40px}
 .tbar{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:flex-end;margin:8px 0 10px;padding:8px 0 10px;position:sticky;top:var(--toph);background:var(--bg);z-index:4;border-bottom:1px solid var(--rule)}
 .tbar label{display:flex;flex-direction:column;font-size:13px;color:var(--mute);gap:2px}
-.tbar input{font:15px Overpass,sans-serif;padding:6px 10px;border:1px solid var(--rule);border-radius:8px;background:var(--panel);color:var(--ink);min-height:44px;width:min(320px,80vw)}
+.tbar input{font:15px Inter,sans-serif;padding:6px 10px;border:1px solid var(--rule);border-radius:8px;background:var(--panel);color:var(--ink);min-height:44px;width:min(320px,80vw)}
 .tbar .fsum{font-size:14px;color:var(--mute);padding-bottom:10px}
 .toc{display:flex;gap:6px 18px;flex-wrap:wrap;font-size:14px;margin:6px 0 16px}
-.toc button{font:600 14px Overpass,sans-serif;background:none;border:0;color:var(--ink);cursor:pointer;padding:4px 0;text-align:left;text-decoration:underline;text-decoration-color:var(--rule);text-underline-offset:3px}
+.toc button{font:600 14px Inter,sans-serif;background:none;border:0;color:var(--ink);cursor:pointer;padding:4px 0;text-align:left;text-decoration:underline;text-decoration-color:var(--rule);text-underline-offset:3px}
 .scroll{overflow-x:auto}
 table{border-collapse:collapse;width:100%;font-size:15px}
 th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--rule);vertical-align:top}
@@ -192,16 +196,16 @@ details.grp h3 small{font-weight:400;color:var(--mute);font-size:14px;letter-spa
 /* connect and lists */
 .trace{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,18em),1fr));gap:10px 14px;align-items:end;max-width:1000px;margin-top:14px}
 .trace label{font-size:14px;color:var(--mute);display:block;margin-bottom:4px}
-.trace input[type=search]{width:100%;font:16px Overpass,sans-serif;padding:10px 12px;border:1px solid var(--rule);border-radius:8px;background:var(--panel);color:var(--ink);min-height:44px}
+.trace input[type=search]{width:100%;font:16px Inter,sans-serif;padding:10px 12px;border:1px solid var(--rule);border-radius:8px;background:var(--panel);color:var(--ink);min-height:44px}
 .tin{position:relative}
 .chk{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--mute);margin-top:10px}
 .chain{display:flex;flex-direction:column;gap:2px;margin-top:14px;font-size:15px}
-.chain .step{padding:6px 0 6px 14px;border-left:3px solid var(--lob)}
+.chain .step{padding:6px 0 6px 14px;border-left:3px solid var(--accent)}
 .chain .via{color:var(--mute);font-size:14px;padding-left:14px}
 .cmp2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,20em),1fr));gap:14px;margin-top:16px}
 .plctl{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:flex-end;margin:12px 0}
 .plctl label{display:flex;flex-direction:column;font-size:13px;color:var(--mute);gap:2px}
-.plctl input,.plctl select{font:15px Overpass,sans-serif;padding:6px 10px;border:1px solid var(--rule);border-radius:8px;background:var(--panel);color:var(--ink);min-height:44px}
+.plctl input,.plctl select{font:15px Inter,sans-serif;padding:6px 10px;border:1px solid var(--rule);border-radius:8px;background:var(--panel);color:var(--ink);min-height:44px}
 .method li{margin:6px 0}
 /* narrow screens */
 @media(max-width:1320px){.bt{display:none}}
@@ -309,6 +313,8 @@ details.grp h3 small{font-weight:400;color:var(--mute);font-size:14px;letter-spa
 <div id="cout" aria-live="polite"></div>
 </div></section>
 
+<section class="view band" id="find" hidden aria-label="Search results"><div class="wrap" id="findbox"></div></section>
+
 <section class="view band" id="about" hidden><div class="wrap">
 <nav class="crumbs" aria-label="Your trail"><a href="#home">Home</a><span class="sep">›</span><span>About the data</span></nav>
 <h1>Where this comes from</h1>
@@ -347,6 +353,7 @@ details.grp h3 small{font-weight:400;color:var(--mute);font-size:14px;letter-spa
 <div class="toast" id="toast" role="status" hidden></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<script src="names.js"></script>
 <script>
 {
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
@@ -354,7 +361,7 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const usd=x=>x==null?'':'$'+Math.round(x).toLocaleString('en-US');
 const short=x=>x==null?'':x>=1e9?'$'+(x/1e9).toFixed(1)+'B':x>=1e6?'$'+(x/1e6).toFixed(x>=1e7?0:1)+'M':x>=1e3?'$'+Math.round(x/1e3)+'K':'$'+Math.round(x);
 const num=x=>Math.round(x).toLocaleString('en-US');
-const SMALL=new Set(['of','and','for','the','to','in','on','at','by','a','an','or']);const KEEP=/^(LLC|LLP|PAC|II|III|IV|CA|USA|AB|SB|ACA|SCA|IE|LGBT|SEIU|IBEW|PG&E|AT&T|NBC|CTA|CFT|AFL-CIO|UFCW|PORAC|AFSCME|UC|CSU|LA|SF|US|JPA|NAACP|YMCA|AARP|CCPOA|CNA|CMA|CBIA|CSEA|UTLA|PPIC|IUOE|UA|ABC|ACLU|NRDC|PBS|HOA|DBA|INC|LP|NA|CEO|II)$/;
+const SMALL=new Set(['of','and','for','the','to','in','on','at','by','a','an','or']);const KEEP=/^(LLC|LLP|PAC|II|III|IV|CA|USA|AB|SB|ACA|SCA|IE|LGBT|SEIU|IBEW|PG&E|AT&T|NBC|CTA|CFT|AFL-CIO|UFCW|PORAC|AFSCME|UC|CSU|LA|SF|US|JPA|NAACP|YMCA|AARP|CCPOA|CNA|CMA|CBIA|CSEA|UTLA|PPIC|IUOE|UA|ABC|ACLU|NRDC|PBS|HOA|DBA|LP|NA|CEO|II)$/;
 const tc=t=>{t=String(t??'').trim();if(t!==t.toUpperCase()||!/[A-Z]/.test(t))return t;return t.toLowerCase().split(/(\s+|-|\/|\()/).map((w,i)=>{const u=w.toUpperCase();if(KEEP.test(u.replace(/[(),.;:]/g,'')))return u;if(i>0&&SMALL.has(w))return w;return w.charAt(0).toUpperCase()+w.slice(1)}).join('')};
 const clip=(t,n=70)=>{t=String(t??'');return t.length>n?t.slice(0,n-2)+'…':t};
 const plural=(n,w,pl)=>`${num(n)} ${n===1?w:(pl||w+'s')}`;
@@ -452,7 +459,8 @@ const rc=v=>{probe.style.color=`var(${v})`;return getComputedStyle(probe).color|
 const store={get(k,d){try{const v=localStorage.getItem('caie.'+k);return v==null?d:JSON.parse(v)}catch{return d}},set(k,v){try{localStorage.setItem('caie.'+k,JSON.stringify(v))}catch{}}};
 
 // ---------- data files ----------
-let M,K=[],NM=[],CT=[],LOW=[],KEY=null,READY=false,BOOTP=0;const shards=new Map();
+let M,NB=null,K=[],NM=[],CT=[],KEY=null,READY=false,BOOTP=0;const shards=new Map();
+const low=r=>(NM[r]||'').toLowerCase();
 const BASE=new URL('.',location.href);
 let RAW=null; // null: not known yet; true: this folder has the .gz files instead of the published .b64.txt copies
 async function fetchBytes(path,onp){const r=await fetch(new URL(path,BASE));if(!r.ok){const er=new Error(path+' '+r.status);er.status=r.status;throw er}
@@ -467,12 +475,18 @@ async function gz(path,onp){let buf,b64=false;
 function shardOf(r){const s=M.starts;let lo=0,hi=s.length-1;while(lo<hi){const m=(lo+hi+1)>>1;if(s[m]<=r)lo=m;else hi=m-1}return lo}
 function loadShard(i){if(!shards.has(i))shards.set(i,gz(`adj/${String(i).padStart(3,'0')}.json.gz`).then(t=>JSON.parse(t)).catch(e=>{shards.delete(i);throw e}));return shards.get(i)}
 async function rec(r){const i=shardOf(r),s=await loadShard(i);return s.e[r-s.start]}
+// rows a record lists whose names have not loaded yet
+function unnamed(...es){const out=[];for(const e of es)if(e&&e.g)for(const g of e.g)for(const x of g[4])if(K[x[0]]==null)out.push(x[0]);return out}
+// names that arrive after a page was drawn: fix the links and map labels in place
+let fillT;function fillNames(){clearTimeout(fillT);fillT=setTimeout(()=>{for(const a of document.querySelectorAll('a.lnk[data-go]')){if(a.textContent!=='…')continue;const r=+a.dataset.go;if(NM[r]!=null){a.textContent=clip(name(r),70);a.title=kindName(r)+(CT[r]?' · '+CT[r]:'')}}
+ if(net){let ch=false;for(const n of net.nodes)if(n.n==='…'&&NM[n.id]!=null){n.n=name(n.id);n.k=K[n.id];ch=true}if(ch)draw()}},200)}
 async function recs(ids){const need=[...new Set(ids.map(shardOf))];for(let i=0;i<need.length;i+=6)await Promise.all(need.slice(i,i+6).map(loadShard));return Promise.all(ids.map(rec))}
 const NOG={cnt:0,tot:0,rows:[]};
 const G=(e,t,d)=>{t=ti(t);if(t<0||!e||!e.g)return NOG;for(const g of e.g)if(g[0]===t&&g[1]===d)return{cnt:g[2],tot:g[3],rows:g[4]};return NOG};
 const rowsOf=(e,t,d)=>G(e,t,d).rows.map(x=>({r:x[0],a:x[1]||0,n:x[2],f0:x[3],f1:x[4],fid:x[5],note:x[6],cat:x[7]}));
-const name=r=>tc(NM[r]||'?');
+const name=r=>NM[r]==null?'…':tc(NM[r]||'?');
 const kindName=r=>KINDS[K[r]]?.[0]||'';
+const kcol=r=>(KINDS[K[r]]||KINDS.o)[1];
 const fdate=d=>d?`${String(d).slice(4,6)}/${String(d).slice(0,4)}`:'';
 const span=(a,b)=>a?(a===b||!b?fdate(a):`${fdate(a)} to ${fdate(b)}`):(b?fdate(b):'');
 const einOf=e=>e?(e.np&&e.np.ein)||((e.d||'').match(/EIN (\d{9})/)||[])[1]||null:null;
@@ -502,33 +516,54 @@ function normName(s){s=s.toLowerCase().replace(/[^a-z0-9, ]+/g,' ');if(s.include
 const FOLD={chris:'christopher',bill:'william',bob:'robert',rob:'robert',jim:'james',mike:'michael',tom:'thomas',dave:'david',dan:'daniel',joe:'joseph',tony:'anthony',steve:'steven',kate:'katherine',liz:'elizabeth',jacqui:'jacqueline',sam:'samuel',ben:'benjamin',matt:'matthew',nick:'nicholas',pat:'patrick',rick:'richard',dick:'richard',ed:'edward',greg:'gregory',ken:'kenneth',ron:'ronald',don:'donald',andy:'andrew',alex:'alexander',jeff:'jeffrey',jon:'jonathan',tim:'timothy',larry:'lawrence',cathy:'catherine',kathy:'katherine',sue:'susan',barb:'barbara'};
 function personKey(s){const w=normName(s).split(' ').filter(x=>x.length>1||/\d/.test(x));if(w.length<2)return null;const f=FOLD[w[0]]||w[0];return w[w.length-1]+'|'+f.slice(0,1)}
 function buildKeys(){if(KEY)return;KEY=new Map();for(let i=0;i<NM.length;i++){const k=K[i];if(k==='b'||k==='m')continue;const n=normName(NM[i]);if(n.length<4)continue;const key='n:'+n;(KEY.get(key)||KEY.set(key,[]).get(key)).push(i);if(k==='k'||k==='l'){const pk=personKey(NM[i]);if(pk){const kk='p:'+pk;(KEY.get(kk)||KEY.set(kk,[]).get(kk)).push(i)}}}}
-function sameAs(r){buildKeys();const out=new Set(KEY.get('n:'+normName(NM[r]))||[]);if(K[r]==='k'||K[r]==='l'||K[r]==='p'){const pk=personKey(NM[r]);if(pk)for(const x of KEY.get('p:'+pk)||[])out.add(x)}out.delete(r);return[...out].slice(0,12)}
+function sameAs(r){if(NB&&!NB.complete())return[];buildKeys();const out=new Set(KEY.get('n:'+normName(NM[r]))||[]);if(K[r]==='k'||K[r]==='l'||K[r]==='p'){const pk=personKey(NM[r]);if(pk)for(const x of KEY.get('p:'+pk)||[])out.add(x)}out.delete(r);return[...out].slice(0,12)}
 const FSTOP=new Set('political action committee pac fund issues issue candidate small contributor california state of and for the inc llc corp corporation company co a an its sponsored by affiliated entities including committee'.split(' '));
-function fam(r){let n=normName(NM[r]).replace(/\b(sponsored by|a committee|and its|including|on behalf of)\b.*$/,'');const w=n.split(' ').filter(x=>x&&!FSTOP.has(x));return w.length>=2?w.slice(0,3).join(' '):null}
-function search(q,limit=30,kind=''){q=q.trim().toLowerCase();if(q.length<2)return[];const toks=q.split(/\s+/);const out=[],exact=[],eq=[],key=[];
- for(let i=0;i<LOW.length&&out.length+exact.length<limit*4;i++){if(kind&&K[i]!==kind)continue;const s=LOW[i];let ok=true;for(const t of toks)if(!s.includes(t)){ok=false;break}if(ok){(s===q?eq:(K[i]==='k'||K[i]==='f')?key:s.startsWith(q)?exact:out).push(i)}}
- return[...eq,...key.slice(0,8),...exact,...out,...key.slice(8)].slice(0,limit)}
-function wireSearch(input,box,pick,kindFn){let items=[],sel=-1,timer;const id=box.id;
+function fam(r){let n=normName(NM[r]||'').replace(/\b(sponsored by|a committee|and its|including|on behalf of)\b.*$/,'');const w=n.split(' ').filter(x=>x&&!FSTOP.has(x));return w.length>=2?w.slice(0,3).join(' '):null}
+// search lives in names.js; this keeps the old shape (a list of rows) for the compare boxes
+function search(q,limit=30,kind=''){return NB?NB.find(q,{limit,kind}).groups.map(g=>g.r):[]}
+// the words of a name that match the search, in bold
+function hl(text,toks){if(!toks||!toks.length)return esc(text);return text.split(/(\s+)/).map(w=>{if(!w.trim())return w;const f=NameBook.fold(w).trim().split(' ');return f.some(x=>x&&toks.some(t=>x.startsWith(t)))?`<b>${esc(w)}</b>`:esc(w)}).join('')}
+function loadNote(){if(!NB||NB.complete())return'';const p=NB.progress();return`Still loading names: this searched ${num(p.rows)} of ${num(p.n)} so far.`}
+
+function wireSearch(input,box,pick,kindFn,opts={}){let items=[],res=null,sel=-1,timer;const id=box.id;
  const close=()=>{box.hidden=true;input.setAttribute('aria-expanded','false');input.removeAttribute('aria-activedescendant')};
  const open=()=>{box.hidden=false;input.setAttribute('aria-expanded','true')};
  const render=()=>{const v=input.value.trim();
-  if(!READY){if(v){open();box.innerHTML=`<div class="rc pad">Still loading the names (${Math.round(BOOTP*100)}%). Results will show in a moment.</div>`}else close();return}
-  if(!items.length){if(v.length>1){open();box.innerHTML=`<div class="rc pad">No match${kindFn&&kindFn()?' among '+esc(KPL[kindFn()].toLowerCase())+' (pick "All kinds" to widen)':''}. Try fewer words, part of a name, or a bill like AB 5.</div>`}else close();return}
-  open();box.innerHTML=items.map((r,i)=>`<button type="button" tabindex="-1" role="option" id="${id}-o${i}" aria-selected="${i===sel}" data-r="${r}"><span class="dot" style="background:var(${KINDS[K[r]][1]})"></span><span>${esc(clip(name(r),80))}${CT[r]?` <span class="rc">${esc(CT[r])}</span>`:''}</span><span class="k">${esc(kindName(r))}</span></button>`).join('')+`<div class="rc pad kb">↑ ↓ to move, Enter to open, Esc to close</div>`;
+  if(!READY){if(v){open();box.innerHTML=`<div class="rc pad">Loading the names (${Math.round(BOOTP*100)}%). Results will show in a moment.</div>`}else close();return}
+  const note=loadNote(),foot=note?`<div class="rc pad kb">${esc(note)}</div>`:'';
+  if(!items.length){if(v.length>1){open();box.innerHTML=`<div class="rc pad">No match${kindFn&&kindFn()?' among '+esc(KPL[kindFn()].toLowerCase())+' (pick "All kinds" to widen)':''}. Try fewer words, part of a name, or a bill like AB 5.</div>`+foot}else close();return}
+  open();box.innerHTML=items.map((g,i)=>{const r=g.r;return`<button type="button" tabindex="-1" role="option" id="${id}-o${i}" aria-selected="${i===sel}" data-r="${r}"><span class="dot" style="background:var(${kcol(r)})"></span><span class="rn">${hl(clip(name(r),80),res.toks)}${CT[r]?` <span class="rc">${esc(CT[r])}</span>`:''}${g.n>1?`<span class="rc dup">${num(g.n)} records under this name</span>`:''}</span><span class="k">${esc(kindName(r))}</span></button>`}).join('')
+   +(opts.all&&res.total>items.length?`<button type="button" tabindex="-1" class="seeall" data-all="1">See all ${num(res.total)}${res.more?'+':''} matches, by kind</button>`:'')
+   +foot+`<div class="rc pad kb">↑ ↓ to move, Enter to open, Esc to close</div>`;
   if(sel>=0){input.setAttribute('aria-activedescendant',`${id}-o${sel}`);box.querySelector('[aria-selected=true]')?.scrollIntoView({block:'nearest'})}else input.removeAttribute('aria-activedescendant')};
- const run=()=>{items=READY?search(input.value,30,kindFn?kindFn():''):[];sel=-1;render()};
- input.addEventListener('input',()=>{clearTimeout(timer);timer=setTimeout(run,120)});
+ const run=()=>{res=READY&&NB?NB.find(input.value,{limit:opts.limit||10,kind:kindFn?kindFn():''}):null;items=res?res.groups:[];sel=-1;render()};
+ const all=()=>{const q=input.value.trim();if(!q)return;close();opts.all(q,kindFn?kindFn():'')};
+ input.addEventListener('input',()=>{clearTimeout(timer);timer=setTimeout(run,110)});
  input.addEventListener('focus',()=>{if(input.value.trim().length>1&&box.hidden)run()});
  input.addEventListener('keydown',e=>{if(e.key==='ArrowDown'){if(box.hidden)run();sel=Math.min(items.length-1,sel+1);render();e.preventDefault()}else if(e.key==='ArrowUp'){sel=Math.max(0,sel-1);render();e.preventDefault()}
-  else if(e.key==='Enter'){clearTimeout(timer);if(READY&&!items.length&&input.value.trim().length>1)items=search(input.value,30,kindFn?kindFn():'');const r=items[sel>=0?sel:0];if(r!=null){close();pick(r)}e.preventDefault()}
+  else if(e.key==='Enter'){clearTimeout(timer);if(READY&&input.value.trim().length>1&&(!res||NameBook.queryTokens(input.value).join(' ')!==res.toks.join(' ')))run();const g=items[sel>=0?sel:0];if(g){close();pick(g.r)}else if(opts.all&&input.value.trim())all();e.preventDefault()}
   else if(e.key==='Escape'){if(!box.hidden){close();e.stopPropagation()}else input.blur()}});
  box.addEventListener('mousedown',e=>e.preventDefault());
- box.addEventListener('click',e=>{const b=e.target.closest('[data-r]');if(b){close();pick(+b.dataset.r)}});
+ box.addEventListener('click',e=>{if(e.target.closest('[data-all]')){all();return}const b=e.target.closest('[data-r]');if(b){close();pick(+b.dataset.r)}});
  document.addEventListener('click',e=>{if(!box.contains(e.target)&&e.target!==input)close()});
- return{run,close}}
+ return{run,close,refresh:()=>{if(!box.hidden&&input.value.trim().length>1)run()}}}
+
+// every match, by kind (#find=words, or #find=words&k=c for one kind)
+let findTok=0;
+function showFind(q,k){const my=++findTok,box=$('#findbox');document.title=`${q} · search · California influence explorer`;
+ const res=NB.find(q,{limit:5000,cap:30000,kind:k});const by={};for(const g of res.groups)(by[K[g.r]]||(by[K[g.r]]=[])).push(g);
+ const order=Object.keys(by).sort((a,b)=>by[b][0].s-by[a][0].s);const note=loadNote();
+ let h=`<nav class="crumbs" aria-label="Your trail"><a href="#home">Home</a><span class="sep">›</span><span aria-current="page">Search</span></nav><h1>Names matching “${esc(q)}”</h1>
+ <p class="note">${res.total?`${num(res.total)}${res.more?'+':''} names${k?' among '+esc(KPL[k].toLowerCase()):''}, best matches first in each kind. Records with the same name and kind show as one line with a count; open it to see the others under “Also in the records as”.`:'No match. Try fewer words, part of a name, or a bill like AB 5.'}${note?' '+esc(note):''}</p>
+ <div class="chips">${order.map(x=>`<button type="button" class="chip" data-scroll="fk-${x}"><span class="dot" style="background:var(${KINDS[x][1]})"></span>${esc(KPL[x])} (${num(by[x].length)})</button>`).join('')}${k?`<a class="chip" href="#find=${encodeURIComponent(q)}">All kinds</a>`:''}</div>`;
+ for(const x of order){const gs=by[x];h+=`<h2 id="fk-${x}" tabindex="-1" style="margin-top:22px">${esc(KPL[x])} <span class="rc">${num(gs.length)}</span></h2><ul class="fl" data-k="${x}">${gs.slice(0,12).map(g=>fli(g,res.toks)).join('')}</ul>${gs.length>12?`<button type="button" class="btn sm" data-more="${x}">Show all ${num(gs.length)}</button>`:''}`}
+ box.innerHTML=h;
+ box.querySelectorAll('[data-more]').forEach(b=>b.addEventListener('click',()=>{const x=b.dataset.more,ul=box.querySelector(`ul[data-k="${x}"]`);ul.innerHTML=by[x].slice(0,600).map(g=>fli(g,res.toks)).join('')+(by[x].length>600?`<li class="rc">and ${num(by[x].length-600)} more; add a word to narrow the search</li>`:'');b.remove()}));
+ if(!NB.complete())NB.all().then(()=>{if(my===findTok&&!$('#find').hidden)showFind(q,k)}).catch(()=>{})}
+function fli(g,toks){const r=g.r;return`<li><span class="dot" style="background:var(${kcol(r)})"></span> <a href="#r=${r}" data-go="${r}">${hl(clip(name(r),110),toks)}</a>${CT[r]?` <span class="rc">${esc(CT[r])}</span>`:''}${g.n>1?` <span class="rc">· ${num(g.n)} records under this name</span>`:''}</li>`}
 
 // ---------- navigation: views, history, recent names ----------
-const VIEWS=['home','profile','topic','plist','connect','about'];
+const VIEWS=['home','profile','topic','plist','connect','about','find'];
 let lastHash=null,cur=null,curE=null,curFam=null,token=0,trail=[];
 function view(v){for(const x of VIEWS){const el=document.getElementById(x);if(el)el.hidden=x!==v}document.body.dataset.view=v;
  $$('.nav a[data-nav]').forEach(a=>{if(a.dataset.nav===v)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current')});closeMenus()}
@@ -542,6 +577,7 @@ if('scrollRestoration' in history)history.scrollRestoration='manual';
 function settle(fresh,state){if(fresh)window.scrollTo(0,0);else if(state&&state.y!=null)setTimeout(()=>window.scrollTo(0,state.y),80)}
 async function route(fresh,state){const h=location.hash;lastHash=h;if(!READY)return;const o=hashParams(h);const rr=o.r??o.e;
  if(rr!=null&&/^\d+$/.test(rr)&&+rr<M.n){const r=+rr;view('profile');if(r!==cur||!curE)await show(r,o);else applyParams(o);settle(fresh,state);return}
+ if(o.find!=null){view('find');showFind(o.find,KINDS[o.k]?o.k:'');settle(fresh,state);return}
  if(o.topic!=null){view('topic');await showTopic(o.topic);settle(fresh,state);return}
  if(o.pat!=null){view('plist');await showPat(o.pat);settle(fresh,state);return}
  if(o.connect!=null||o.trace!=null){view('connect');showConnect(o);settle(fresh,state);return}
@@ -550,10 +586,10 @@ async function route(fresh,state){const h=location.hash;lastHash=h;if(!READY)ret
  if(!h||h==='#'||o.home!=null||(rr!=null)){view('home');document.title='California influence explorer';renderRecent();settle(fresh,state);return}
  // anything else (an old in-page anchor): leave the page as it is
 }
-function getRecent(){const l=store.get('recent',[]);return Array.isArray(l)?l.filter(x=>x&&x.r<M.n&&NM[x.r]===x.n):[]}
+function getRecent(){const l=store.get('recent',[]);return Array.isArray(l)?l.filter(x=>x&&x.r<M.n&&(NM[x.r]==null||NM[x.r]===x.n)):[]}
 function addRecent(r){const l=[{r,n:NM[r]},...getRecent().filter(x=>x.r!==r)].slice(0,12);store.set('recent',l);renderRecent()}
-function renderRecent(){const l=getRecent();$('#recentlist').innerHTML=l.length?l.map(x=>`<a href="#r=${x.r}" data-go="${x.r}"><span class="dot" style="background:var(${KINDS[K[x.r]][1]})"></span> ${esc(clip(name(x.r),48))} <span class="rc">${esc(kindName(x.r))}</span></a>`).join(''):'<span class="rc" style="padding:8px 10px">Names you open show up here.</span>';
- $('#recenthome').hidden=!l.length;$('#recentchips').innerHTML=l.map(x=>`<a class="chip" href="#r=${x.r}" data-go="${x.r}"><span class="dot" style="background:var(${KINDS[K[x.r]][1]})"></span>${esc(clip(name(x.r),48))}</a>`).join('')}
+function renderRecent(){const l=getRecent();$('#recentlist').innerHTML=l.length?l.map(x=>`<a href="#r=${x.r}" data-go="${x.r}"><span class="dot" style="background:var(${kcol(x.r)})"></span> ${esc(clip(NM[x.r]==null?tc(x.n):name(x.r),48))} <span class="rc">${esc(kindName(x.r))}</span></a>`).join(''):'<span class="rc" style="padding:8px 10px">Names you open show up here.</span>';
+ $('#recenthome').hidden=!l.length;$('#recentchips').innerHTML=l.map(x=>`<a class="chip" href="#r=${x.r}" data-go="${x.r}"><span class="dot" style="background:var(${kcol(x.r)})"></span>${esc(clip(NM[x.r]==null?tc(x.n):name(x.r),48))}</a>`).join('')}
 function scrollToSec(id){const el=document.getElementById(id);if(!el)return;for(let p=el;p;p=p.parentElement)if(p.tagName==='DETAILS')p.open=true;
  el.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'start'});el.classList.remove('flash');void el.offsetWidth;el.classList.add('flash');
  const f=el.matches('details')?el.querySelector('summary'):el;if(f&&f.focus){if(!f.hasAttribute('tabindex')&&!/^(A|BUTTON|SUMMARY|INPUT|SELECT|CANVAS)$/.test(f.tagName))f.setAttribute('tabindex','-1');f.focus({preventScroll:true})}}
@@ -585,11 +621,12 @@ function stateHash(){let h='#r='+cur;if(PS.y0!=null)h+='&y='+PS.y0+(PS.y1!==PS.y
 function syncHash(){const h=stateHash();if(h!==location.hash){try{history.replaceState(history.state,'',h)}catch{}lastHash=location.hash}}
 function inYears(x){if(PS.y0==null)return true;let a=yOf(x[3]),b=yOf(x[4]);if(!a)a=b;if(!b)b=a;if(!a)return false;return b>=PS.y0&&a<=PS.y1}
 function rowPass(x,t,d){if(PS.tie&&PS.tie!==TY[t]+'.'+d)return false;if(PS.min&&(x[1]||0)<PS.min)return false;if(PS.k&&K[x[0]]!==PS.k)return false;if(!inYears(x))return false;
- if(PS.fl){const s=(LOW[x[0]]+' '+(x[6]||'')+' '+(x[7]?catName(x[7]):'')+' '+(CT[x[0]]||'')).toLowerCase();for(const w of PS.fl)if(!s.includes(w))return false}return true}
+ if(PS.fl){const s=(low(x[0])+' '+(x[6]||'')+' '+(x[7]?catName(x[7]):'')+' '+(CT[x[0]]||'')).toLowerCase();for(const w of PS.fl)if(!s.includes(w))return false}return true}
 function applyParams(o){readParams(o);syncControls();refilter()}
 let refT;function filtersChanged(now){syncHash();clearTimeout(refT);if(now)refilter();else refT=setTimeout(refilter,160)}
 function refilter(){if(!curE)return;renderYearBar();renderTables();scheduleMap();renderFlow()}
 async function show(r,o={}){const my=++token;cur=r;curE=null;curFam=null;readParams(o);TST={};YB=null;
+ if(K[r]==null){$('#who').innerHTML='<p class="wait">Loading the name…</p>';try{await NB.need([r])}catch(err){}if(my!==token)return}
  document.title=`${name(r)} · California influence explorer`;
  trail=trail.filter(x=>x!==r);trail.push(r);trail=trail.slice(-5);addRecent(r);crumbs(r);
  $('#who').innerHTML=`<h1 id="pname">${esc(name(r))}</h1><div class="k">${esc(kindName(r))}${CT[r]?' · '+esc(CT[r]):''}</div><p class="wait">Opening the record…</p>`;
@@ -597,11 +634,12 @@ async function show(r,o={}){const my=++token;cur=r;curE=null;curFam=null;readPar
  $('#patsec').hidden=true;$('#op-pats').hidden=true;$('#yearbar').hidden=true;$('#card').hidden=true;$('#tip').hidden=true;net=null;draw0();
  let e;try{e=await rec(r)}catch(err){if(my!==token)return;$('#who .wait').outerHTML=`<p class="wait err">Could not load this record (${esc(err.message)}). <button class="lnk" type="button" id="retry">Try again</button></p>`;$('#retry').onclick=()=>show(r,o);return}
  if(my!==token)return;curE=e;myEin=einOf(e);
- const same=sameAs(r);
+ const miss=unnamed(e);if(miss.length)NB.need(miss).then(()=>{if(my===token&&curE===e)refilter()}).catch(()=>{});
+ const same=NB.complete()?sameAs(r):[];
  who(r,e,same);figures(r,e);tieTools(e);syncControls();renderYearBar();renderTables();map(r,e);renderFlow();patternBlock(r);
- if(K[r]==='k')family(r,e).then(f=>{if(my!==token||!f.length)return;curFam=f;renderFlow()}).catch(err=>console.warn(err));
+ if(K[r]==='k')family(r,e).then(f=>{if(my!==token||!f.length)return;curFam=f;renderFlow();const m=unnamed(...f.map(x=>x.e));if(m.length)NB.need(m).then(()=>{if(my===token)renderFlow()}).catch(()=>{})}).catch(err=>console.warn(err));
  $('#leads').innerHTML='<p class="wait">Reading the filings around this name…</p>';
- briefing(r,e,same).then(ls=>{if(my!==token)return;$('#leads').innerHTML=ls.length?`<h3 style="margin-top:6px">What the filings show</h3>`+ls.map(l=>`<div class="lead"><strong>${l[0]}</strong><p>${l[1]}</p>${l[2]?`<div class="rc">${l[2]}</div>`:''}</div>`).join(''):'<p class="wait done">Only a few filings mention this name. The ties below are everything on record.</p>'})
+ (NB.complete()?Promise.resolve():NB.all()).then(()=>{if(my!==token)return null;const s2=sameAs(r);if(s2.length&&!same.length)who(r,e,s2);return briefing(r,e,s2)}).then(ls=>{if(my!==token||!ls)return;$('#leads').innerHTML=ls.length?`<h3 style="margin-top:6px">What the filings show</h3>`+ls.map(l=>`<div class="lead"><strong>${l[0]}</strong><p>${l[1]}</p>${l[2]?`<div class="rc">${l[2]}</div>`:''}</div>`).join(''):'<p class="wait done">Only a few filings mention this name. The ties below are everything on record.</p>'})
   .catch(err=>{console.error(err);if(my===token)$('#leads').innerHTML='<p class="wait err">Could not finish the briefing: '+esc(err.message)+'</p>'})}
 function crumbs(r){const prev=trail.slice(0,-1).slice(-3);$('#crumbs').innerHTML=`<a href="#home">Home</a>`+prev.map(x=>`<span class="sep">›</span>${L(x,36)}`).join('')+`<span class="sep">›</span><span aria-current="page">${esc(clip(name(r),50))}</span>`}
 function extLink(r,e){const k=K[r],x=e.x,d=e.d||'';const out=[];
@@ -660,7 +698,7 @@ function tieTools(e){const gs=groupsOf(e);$('#ftie').innerHTML='<option value=""
  $('#tiecount').textContent=gs.length?`${plural(gs.length,'kind')} of ties, ${plural(gs.reduce((a,g)=>a+g[2],0),'tie')} on record`:''}
 function syncControls(){$('#ff').value=PS.f;$('#ftie').value=PS.tie;if($('#ftie').value!==PS.tie)PS.tie='';$('#fk').value=PS.k;if($('#fk').value!==PS.k)PS.k='';
  const fm=$('#fmin');if(![...fm.options].some(o=>+o.value===PS.min))fm.insertAdjacentHTML('beforeend',`<option value="${PS.min}">${usd(PS.min)} or more</option>`);fm.value=String(PS.min)}
-const SORTF={name:()=>x=>LOW[x[0]]||'',kind:()=>x=>kindName(x[0]),amt:()=>x=>x[1]||0,n:()=>x=>x[2]||0,when:()=>x=>x[4]||x[3]||0,what:t=>x=>whatFor(x,t).toLowerCase()};
+const SORTF={name:()=>x=>low(x[0]),kind:()=>x=>kindName(x[0]),amt:()=>x=>x[1]||0,n:()=>x=>x[2]||0,when:()=>x=>x[4]||x[3]||0,what:t=>x=>whatFor(x,t).toLowerCase()};
 function sortRows(rows,t,st){if(!st.s||!SORTF[st.s])return rows;const f=SORTF[st.s](t),dir=st.dir;return[...rows].sort((a,b)=>{const p=f(a),q=f(b);return(p<q?-1:p>q?1:0)*dir})}
 function trow(x,t,money,noted,ein){return`<tr><td>${L(x[0])}</td><td class="c-kind">${esc(kindName(x[0]))}</td>${money?`<td class="n">${usd(x[1])}</td>`:''}${noted?`<td>${esc(whatFor(x,t))}</td>`:''}<td class="n c-n">${x[2]||1}</td><td>${span(x[3],x[4])}</td><td>${receipt(x[5],ein)}</td></tr>`}
 function groupHTML(g,act){const [t,d,cnt,tot,rows]=g,key=`${TY[t]}.${d}`,id=`g-${TY[t]}-${d}`,def=tdef(t),money=T[t][2],noted=NOTED.has(t);const st=TST[key]||(TST[key]={s:'',dir:-1,shown:10});
@@ -871,7 +909,7 @@ function setNet(center,ties){const old=new Map((net?net.nodes:[]).map(n=>[n.id,n
  net={center,nodes:[...nodes.values()],links:[...links.values()]};for(const n of net.nodes)n.r=n.id===center?14:nodeR(n);layout(old.size>0)}
 function layout(keep){if(sim)sim.stop();sim=d3.forceSimulation(net.nodes).force('link',d3.forceLink(net.links).id(d=>d.id).distance(l=>60+((l.source.r||5)+(l.target.r||5))*2).strength(.5)).force('charge',d3.forceManyBody().strength(-160)).force('collide',d3.forceCollide(d=>d.r+3)).force('x',d3.forceX(0).strength(.04)).force('y',d3.forceY(0).strength(.04)).stop();
  const c=net.nodes.find(n=>n.id===net.center);if(c){c.fx=0;c.fy=0}for(let i=0;i<(keep?160:240);i++)sim.tick();fit();
- const ks=[...new Set(net.nodes.map(n=>n.k))];const gs=[...new Set(net.links.map(l=>T[l.t][3]))];
+ const ks=[...new Set(net.nodes.map(n=>n.k))].filter(k=>KINDS[k]);const gs=[...new Set(net.links.map(l=>T[l.t][3]))];
  $('#legend').innerHTML=ks.map(k=>`<span><i class="dot" style="background:var(${KINDS[k][1]})"></i>${esc(KPL[k])}</span>`).join('')+Object.entries(GNAME).filter(([g])=>gs.includes(g)).map(([g,l])=>`<button type="button" data-lg="${g}" aria-pressed="${!hideG.has(g)}" title="Show or hide these lines"><i style="width:14px;height:3px;background:var(${GCOL[g]});display:inline-block"></i>${l}</button>`).join('');
  $('#mapmsg').hidden=net.nodes.length>1;$('#mapmsg').textContent=filtersOn()?'No ties match the years and filters you picked.':'No ties to draw for this name.'}
 $('#legend').addEventListener('click',e=>{const b=e.target.closest('[data-lg]');if(!b)return;const g=b.dataset.lg;if(hideG.has(g))hideG.delete(g);else hideG.add(g);b.setAttribute('aria-pressed',String(!hideG.has(g)));draw()});
@@ -887,7 +925,7 @@ function draw(){if(!net){return}readCols();ctx.setTransform(dpr,0,0,dpr,0,0);ctx
  const vis=new Set([net.center]);for(const l of net.links)if(!hideG.has(T[l.t][3])){vis.add(l.source.id);vis.add(l.target.id)}
  for(const l of net.links){if(hideG.has(T[l.t][3]))continue;const lit=on&&(l.source.id===focus.id||l.target.id===focus.id);ctx.globalAlpha=on?(lit?.85:.05):.3;ctx.strokeStyle=col[T[l.t][3]];ctx.lineWidth=(lit?2:Math.max(.6,Math.min(4,Math.sqrt(l.amt||0)/400)))/tf.k;ctx.beginPath();ctx.moveTo(l.source.x,l.source.y);ctx.lineTo(l.target.x,l.target.y);ctx.stroke()}
  for(const n of net.nodes){const hid=!vis.has(n.id);ctx.globalAlpha=hid?.08:on&&!on.has(n.id)?.18:1;ctx.fillStyle=col[n.k]||'#888';ctx.beginPath();ctx.arc(n.x,n.y,n.r,0,7);ctx.fill();if(n.id===net.center||n===picked||n===hov){ctx.lineWidth=(n===hov&&n!==picked?2:2.5)/tf.k;ctx.strokeStyle=col.ink;ctx.stroke()}if(grown.has(n.id)){ctx.lineWidth=1/tf.k;ctx.strokeStyle=col.bg;ctx.beginPath();ctx.arc(n.x,n.y,n.r*.45,0,7);ctx.stroke()}}
- ctx.globalAlpha=1;ctx.font=`${13/tf.k}px Overpass, sans-serif`;ctx.lineJoin='round';const boxes=[];
+ ctx.globalAlpha=1;ctx.font=`${13/tf.k}px Inter, sans-serif`;ctx.lineJoin='round';const boxes=[];
  const lab=[...net.nodes].filter(n=>vis.has(n.id)&&(!on||on.has(n.id))).sort((a,b)=>(b.id===net.center)-(a.id===net.center)||(b===picked)-(a===picked)||(b===hov)-(a===hov)||b.r-a.r).slice(0,45);
  for(const n of lab){const t=clip(n.n,34),w=ctx.measureText(t).width,h=14/tf.k,x=n.x+n.r+3/tf.k,y=n.y+4/tf.k;if(boxes.some(b=>x<b[2]&&x+w>b[0]&&y-h<b[3]&&y>b[1]))continue;boxes.push([x,y-h,x+w,y+2/tf.k]);ctx.lineWidth=4/tf.k;ctx.strokeStyle=col.bg;ctx.strokeText(t,x,y);ctx.fillStyle=col.ink;ctx.fillText(t,x,y)}
  ctx.restore()}
@@ -958,7 +996,7 @@ async function compare(a,b){const my=++ctok;$('#cout').innerHTML='<p class="wait
   $('#cout').innerHTML=h;renderShared();
   const f=$('#shf');if(f){f.addEventListener('input',()=>{shShown=25;renderShared()});$('#shk').addEventListener('change',()=>{shShown=25;renderShared()})}
  }catch(err){console.error(err);if(my===ctok)$('#cout').innerHTML='<p class="wait err">Could not compare: '+esc(err.message)+'</p>'}}
-function renderShared(){const tb_=$('#shb');if(!tb_)return;const q=($('#shf')?.value||'').toLowerCase().trim(),k=$('#shk')?.value||'';const rows=SH.filter(x=>(!k||K[x.o]===k)&&(!q||LOW[x.o].includes(q)));
+function renderShared(){const tb_=$('#shb');if(!tb_)return;const q=($('#shf')?.value||'').toLowerCase().trim(),k=$('#shk')?.value||'';const rows=SH.filter(x=>(!k||K[x.o]===k)&&(!q||low(x.o).includes(q)));
  tb_.innerHTML=rows.slice(0,shShown).map(x=>`<tr><td>${L(x.o)}</td><td class="c-kind">${esc(kindName(x.o))}</td><td>${tieText(x.la)}</td><td>${tieText(x.lb)}</td></tr>`).join('')||'<tr><td colspan="4" class="rc">None match.</td></tr>';
  $('#shm').innerHTML=rows.length>shShown?`<span>Showing ${num(shShown)} of ${num(rows.length)}</span><button class="btn sm" type="button" id="shmore">Show 25 more</button><button class="btn sm" type="button" id="shall">Show all</button>`:'';
  $('#shmore')?.addEventListener('click',()=>{shShown+=25;renderShared()});$('#shall')?.addEventListener('click',()=>{shShown=1e9;renderShared()})}
@@ -1000,7 +1038,7 @@ const xli=z=>{const [text,fid,other,amt]=z;const o=other!=null&&other<M.n?`See $
 const xtop=z=>{const [r,amt,text]=z;return`<li>${r!=null&&r<M.n?`<b>${L(r)}</b>`:''}${amt?` <span class="rc">${short(amt)}</span>`:''}<div>${esc(text||'')}</div></li>`};
 const xmeta=(P,k)=>(P.x&&P.x[k])||{t:k,d:'',top:[]};
 let XCOUNT=null;function xCounts(P){if(XCOUNT&&XCOUNT.P===P)return XCOUNT.c;const c={};for(const r in P.p){const v=P.p[r];for(const k in v)if(k.startsWith('x.'))c[k.slice(2)]=(c[k.slice(2)]||0)+1}XCOUNT={P,c};return c}
-async function patternBlock(r){const box=$('#pats');let P;try{P=await pats()}catch(err){return}if(cur!==r)return;const p=P.p[String(r)];if(!p){$('#patsec').hidden=true;$('#op-pats').hidden=true;return}const w=P.window||30,h=[];
+async function patternBlock(r){const box=$('#pats');let P;try{P=await pats()}catch(err){return}if(cur!==r)return;const p=P.p[String(r)];if(!p){$('#patsec').hidden=true;$('#op-pats').hidden=true;return}await NB.needIn(p);if(cur!==r)return;const w=P.window||30,h=[];
  const near=(b)=>`closest: ${usd(b[4])} on ${ymdTxt(b[3])}, ${gapTxt(b[5])} the ${VOTE[b[1]]} vote on ${R0(b[0])} (the donor ${REL[b[6]]||'lobbied on'} it${b[8]?', and the vote went its way':''}) ${receipt(b[7])}`;
  if(p.vm)h.push(block(`Money around votes: ${plural(p.vm[0],'donor')}, ${short(p.vm[1])}`,`Gifts that landed within ${w} days, before or after, of this lawmaker's vote on a bill the donor lobbied or took a public side on.`,p.vm[2].map(x=>`<li>${R0(x[0])} gave ${usd(x[1])} in ${plural(x[2],'gift')} near votes on ${plural(x[3],'bill')}; ${near(x[5][0])}</li>`)));
  if(p.vmd)h.push(block(`Gifts close to votes: ${plural(p.vmd[0],'lawmaker')}, ${short(p.vmd[1])}`,`Gifts it made within ${w} days of a lawmaker's vote on a bill it lobbied or took a side on.`,p.vmd[2].map(x=>`<li>To ${R0(x[0])}: ${usd(x[1])} in ${plural(x[2],'gift')} near votes on ${plural(x[3],'bill')}; ${near(x[5][0])}</li>`)));
@@ -1027,6 +1065,7 @@ const BUILTIN={vm:['Biggest money around votes','Donors who gave a lawmaker mone
  dm:['Hidden-donor money: committees','Committees with the most money from 501(c)(4) and 501(c)(6) groups, directly or one step back.',x=>`<li>${R0(x[0])}: ${usd(x[1])} of ${usd(x[2])} (${pct(x[1],x[2])})</li>`,x=>x[1],x=>[x[0]]],
  dmi:['Hidden-donor money: candidates and measures','Outside spending in support, weighted by how much of each spender\'s money came from such groups.',x=>`<li>${R0(x[0])}: about ${usd(x[1])} of ${usd(x[2])} in outside support</li>`,x=>x[1],x=>[x[0]]]};
 async function dig(){const box=$('#digbox');try{const [TT,P]=await Promise.all([tops(),pats()]);const tp=P.top||{};const xc=xCounts(P);
+ await NB.needIn([Object.values(tp).map(xs=>xs.slice(0,5)),Object.values(P.x||{}).map(m=>(m.top||[]).slice(0,5))]);
  let h=`<div class="start">${TT.topics.map(t=>`<a class="tcard" href="#topic=${t.id}"><b>${esc(t.title)}</b><span class="rc">${plural(t.nbills,'bill')} · ${plural(Object.values(t.counts).reduce((a,b)=>a+b,0),'lead')}</span></a>`).join('')}</div><div class="leads">`;
  for(const [k,[title,desc,li]] of Object.entries(BUILTIN)){const xs=tp[k]||[];h+=block(esc(title),esc(desc),xs.slice(0,5).map(li),xs.length>5?`<p><a href="#pat=${k}">See all ${xs.length}</a></p>`:'')}
  for(const [k,meta] of Object.entries(P.x||{})){const top=meta.top||[];if(!top.length)continue;h+=block(esc(meta.t||k),esc(meta.d||''),top.slice(0,5).map(xtop),`<p><a href="#pat=x.${esc(k)}">See all ${top.length}</a>${xc[k]?` <span class="rc">· found for ${plural(xc[k],'name')} in all; each name's page shows its own</span>`:''}</p>`)}
@@ -1034,9 +1073,10 @@ async function dig(){const box=$('#digbox');try{const [TT,P]=await Promise.all([
  const xm=Object.entries(P.x||{});$('#xmethod').innerHTML=xm.length?`<h2 style="margin-top:22px">Newer pattern lists</h2><ul class="note method">${xm.map(([k,m])=>`<li><a href="#pat=x.${esc(k)}">${esc(m.t||k)}</a>: ${esc(m.d||'')}</li>`).join('')}</ul>`:''}
  catch(err){box.innerHTML='<p class="wait err">Could not load the leads: '+esc(err.message)+'</p>'}}
 async function showPat(key){const box=$('#plistbox');box.innerHTML='<p class="wait">Loading the list…</p>';let P;try{P=await pats()}catch(err){box.innerHTML='<p class="wait err">Could not load the patterns: '+esc(err.message)+'</p>';return}
+ await NB.needIn(key.startsWith('x.')?((P.x||{})[key.slice(2)]||{}).top:(P.top||{})[key]);
  let title,desc,items;
- if(key.startsWith('x.')){const m=(P.x||{})[key.slice(2)];if(!m){box.innerHTML=`<p class="note">This list is not in this build of the data. <a href="#home">Back to the start page</a></p>`;return}title=m.t||key;desc=m.d||'';items=(m.top||[]).map(z=>({html:xtop(z),a:z[1]||0,s:((z[0]!=null&&z[0]<M.n?LOW[z[0]]:'')+' '+(z[2]||'')).toLowerCase(),n:z[0]!=null&&z[0]<M.n?LOW[z[0]]:'~'}))}
- else{const b=BUILTIN[key];if(!b){box.innerHTML='<p class="note">No such list. <a href="#home">Back to the start page</a></p>';return}title=b[0];desc=b[1];items=((P.top||{})[key]||[]).map(x=>({html:b[2](x),a:b[3](x)||0,s:b[4](x).map(r=>typeof r==='number'?LOW[r]:String(r||'')).join(' ').toLowerCase(),n:typeof b[4](x)[0]==='number'?LOW[b[4](x)[0]]:'~'}))}
+ if(key.startsWith('x.')){const m=(P.x||{})[key.slice(2)];if(!m){box.innerHTML=`<p class="note">This list is not in this build of the data. <a href="#home">Back to the start page</a></p>`;return}title=m.t||key;desc=m.d||'';items=(m.top||[]).map(z=>({html:xtop(z),a:z[1]||0,s:((z[0]!=null&&z[0]<M.n?low(z[0]):'')+' '+(z[2]||'')).toLowerCase(),n:z[0]!=null&&z[0]<M.n?low(z[0]):'~'}))}
+ else{const b=BUILTIN[key];if(!b){box.innerHTML='<p class="note">No such list. <a href="#home">Back to the start page</a></p>';return}title=b[0];desc=b[1];items=((P.top||{})[key]||[]).map(x=>({html:b[2](x),a:b[3](x)||0,s:b[4](x).map(r=>typeof r==='number'?low(r):String(r||'')).join(' ').toLowerCase(),n:typeof b[4](x)[0]==='number'?low(b[4](x)[0]):'~'}))}
  document.title=`${title} · California influence explorer`;
  box.innerHTML=`<nav class="crumbs" aria-label="Your trail"><a href="#home">Home</a><span class="sep">›</span><a href="#patterns">Patterns</a><span class="sep">›</span><span aria-current="page">${esc(title)}</span></nav><h1>${esc(title)}</h1><p class="note">${esc(desc)} These are leads to read, not findings.</p>
  <div class="plctl"><label>Find in this list<input type="search" id="plf" placeholder="A name or a word" autocomplete="off"></label><label>Order<select id="pls"><option value="a">Biggest amount first</option><option value="n">By name, A to Z</option></select></label><span class="rc" id="plc"></span></div><ul class="pl" id="pll"></ul><div class="more" id="plm"></div>`;
@@ -1068,6 +1108,7 @@ function sortable(table){const ths=[...table.querySelectorAll('thead th')];ths.f
 async function showTopic(id){const box=$('#topicbox');box.innerHTML='<p class="wait">Loading the topic…</p>';let TT;
  try{TT=await tops()}catch(err){box.innerHTML='<p class="wait err">Could not load the topics: '+esc(err.message)+'</p>';return}
  const t=TT.topics.find(x=>x.id===id);if(!t){box.innerHTML='<p class="note">No such topic. <a href="#home">Back to the start page</a></p>';return}
+ await NB.needIn([t.leads,t.bills,t.lawmakers,t.groups]);
  document.title=`${t.title} · California influence explorer`;
  let h=`<nav class="crumbs" aria-label="Your trail"><a href="#home">Home</a><span class="sep">›</span><a href="#topics">Topics</a><span class="sep">›</span><span aria-current="page">${esc(t.title)}</span></nav><p class="rc">Other topics: ${TT.topics.filter(x=>x.id!==id).map(x=>`<a href="#topic=${x.id}">${esc(x.title)}</a>`).join(' · ')}</p><h1>${esc(t.title)}</h1>
  <p class="note">${esc(t.blurb)} ${plural(t.nbills,'bill')} since 2019 match by title. "The industry" here means companies and trade groups tagged ${esc(t.industry_labels.join(', ').toLowerCase())}; advocacy groups and charities count as interested groups. A side is a group's position in the latest analysis that lists it; a vote is the lawmaker's last recorded vote. These are leads to read, not findings.</p>
@@ -1081,27 +1122,35 @@ async function showTopic(id){const box=$('#topicbox');box.innerHTML='<p class="w
 // ---------- start ----------
 function bootMsg(t,p){$('#bootmsg').textContent=t;const b=$('#bootbar');if(p==null)b.removeAttribute('value');else b.value=p}
 const ABOUT_NEW=[]; // the sources behind the newer tie types are described in the static list in #about
-const qs=wireSearch($('#q'),$('#res'),r=>{$('#q').value='';$('#q').blur();go(r)},()=>$('#qk').value);
+const qs=wireSearch($('#q'),$('#res'),r=>{$('#q').value='';$('#q').blur();go(r)},()=>$('#qk').value,{all:(q,k)=>{$('#q').blur();nav('#find='+encodeURIComponent(q)+(k?'&k='+k:''))}});
 $('#qk').addEventListener('change',()=>{if($('#q').value.trim()){$('#q').focus();qs.run()}});
 // a deep link shows its page's loading state while the names load
 {const o=hashParams();const wait=t=>`<p class="wait">${t}</p>`;if(o.r!=null||o.e!=null){view('profile');$('#who').innerHTML=wait('Loading the records before opening this page…')}else if(o.topic!=null){view('topic');$('#topicbox').innerHTML=wait('Loading the topic…')}else if(o.pat!=null){view('plist');$('#plistbox').innerHTML=wait('Loading the list…')}else if(o.connect!=null||o.trace!=null){view('connect')}else if(o.about!=null)view('about')}
 (async()=>{try{bootMsg('Loading the records…',null);M=JSON.parse(await gz('manifest.json'));initTypes(M.types);
  const tot=M.totals||{};const T2=k=>tot[k]&&tot[k][1];
  $('#figs').innerHTML=[T2('gave')&&[short(T2('gave')),'in state and city campaign contributions, counted once'],T2('fed_gave')&&[short(T2('fed_gave')),'in federal and national political giving'],T2('hired')&&[short(T2('hired')),'in lobbying fees'],T2('state_paid')&&[short(T2('state_paid')),'in state payments to vendors'],T2('awarded')&&[short(T2('awarded')),'in state and federal grants and awards'],T2('behested')&&[short(T2('behested')),'in behested payments'],[num(M.n),'names tied together'],[num(Object.values(tot).reduce((a,x)=>a+x[0],0)),'ties between them']].filter(Boolean).map(x=>`<div class="fig1"><b>${x[0]}</b><span>${x[1]}</span></div>`).join('');
- $('#asof').textContent=`Built ${M.built}. Campaign filings through ${String((M.meta||{}).campaigns_last_updated||'').slice(0,10)||'the latest export'}.`;
+ $('#asof').textContent=`Built ${M.built}. Campaign filings through ${String((M.meta||{}).calaccess_export||(M.meta||{}).campaigns_last_updated||'').slice(0,10)||'the latest export'}.`;
  const extra=ABOUT_NEW.filter(([t])=>X[t]!=null).map(([,txt])=>`<li>${esc(txt)}</li>`).join('');if(extra)$('#method').insertAdjacentHTML('beforeend',extra);
- bootMsg(`Loading ${(M.n/1e6).toFixed(1)} million names…`,0);
- const txt=await gz('names.txt.gz',p=>{BOOTP=p*.9;bootMsg(`Loading ${(M.n/1e6).toFixed(1)} million names… ${Math.round(p*100)}%`,p*.9)});bootMsg('Indexing the names…',.92);await new Promise(r=>setTimeout(r));
- let i=0,p=0;K=new Array(M.n);NM=new Array(M.n);CT=new Array(M.n);LOW=new Array(M.n);
- while(p<txt.length){let nl=txt.indexOf('\n',p);if(nl<0)nl=txt.length;const a=txt.indexOf('\t',p),b=txt.indexOf('\t',a+1);K[i]=txt.slice(p,a);NM[i]=txt.slice(a+1,b);CT[i]=txt.slice(b+1,nl);LOW[i]=NM[i].toLowerCase();i++;p=nl+1}
- READY=true;BOOTP=1;$('#boot').hidden=true;
- const counts={};for(const k of K)counts[k]=(counts[k]||0)+1;
+ // names: the biggest names and every candidate, committee, firm, official, bill and measure first (about 2 MB),
+ // then the other 1.8 million in chunks behind them, so search works within a second or two
+ const hp={};
+ NB=NameBook({n:M.n,nm:M.nm,load:p=>gz(p,/^names\/h|^names\.txt/.test(p)?f=>{hp[p]=f;const v=Object.values(hp);BOOTP=v.reduce((a,b)=>a+b,0)/(M.nm?2:1)*.95;bootMsg(`Loading the names… ${Math.round(BOOTP*100)}%`,BOOTP)}:null),
+  onProgress:pr=>{if(!READY)return;fillNames();if(pr.done){$('#boot').hidden=true}else{bootMsg(`Search is ready. Loading the rest of the names in the background: ${num(pr.rows)} of ${num(pr.n)}`,pr.rows/pr.n)}qs.refresh()}});
+ K=NB.K;NM=NB.NM;CT=NB.CT;
+ bootMsg('Loading the names…',null);
+ await (M.nm?NB.head():NB.all());
+ READY=true;BOOTP=1;
+ if(NB.complete())$('#boot').hidden=true;else{const pr=NB.progress();bootMsg(`Search is ready. Loading the rest of the names in the background: ${num(pr.rows)} of ${num(pr.n)}`,pr.rows/pr.n)}
+ const counts=M.nm&&M.nm.k?M.nm.k:(()=>{const c={};for(const k of K)if(k)c[k]=(c[k]||0)+1;return c})();
  $('#qk').innerHTML='<option value="">All kinds</option>'+Object.entries(KPL).filter(([k])=>counts[k]).map(([k,v])=>`<option value="${k}">${v} (${num(counts[k])})</option>`).join('');
  if($('#q').value.trim()&&document.activeElement===$('#q'))qs.run();
- const firsts={};for(let j=0;j<K.length&&Object.keys(firsts).length<Object.keys(KINDS).length;j++){if(firsts[K[j]]==null)firsts[K[j]]=j}
- const picks=[];if(M.bollinger_firm!=null)picks.push([M.bollinger_firm,"Chris Bollinger's lobbying firm"]);for(const k of ['k','c','o','p','f','l','a','b','m'])if(firsts[k]!=null)picks.push([firsts[k],'Largest '+KINDS[k][0].toLowerCase()+' on record']);
+ const firsts={};for(let j=0;j<K.length&&Object.keys(firsts).length<Object.keys(KINDS).length;j++){if(K[j]!=null&&firsts[K[j]]==null)firsts[K[j]]=j}
+ const picks=[];for(const k of ['k','c','o','p','f','l','a','b','m'])if(firsts[k]!=null)picks.push([firsts[k],'Largest '+KINDS[k][0].toLowerCase()+' on record']);
+ NB.need(getRecent().map(x=>x.r)).then(renderRecent).catch(()=>{});
  $('#startbox').innerHTML=picks.map(([r,why])=>`<a class="sb" href="#r=${r}" data-go="${r}"><b>${esc(clip(name(r),60))}</b><span class="rc">${esc(why)}</span></a>`).join('');
- renderRecent();await route(false,history.state);dig()}catch(err){console.error(err);bootMsg('Could not load the records: '+err.message,null);$('#bootbar').hidden=true}})();
+ renderRecent();await route(false,history.state);
+ NB.all().catch(err=>{console.warn(err);bootMsg('Some names could not load ('+err.message+'). Search covers the ones that did; reload the page to try again.',null);$('#bootbar').hidden=true});
+ dig()}catch(err){console.error(err);bootMsg('Could not load the records: '+err.message,null);$('#bootbar').hidden=true}})();
 }
 </script>
 </body>

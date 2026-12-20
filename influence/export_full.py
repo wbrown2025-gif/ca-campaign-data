@@ -4,6 +4,7 @@
 
 Writes, gzip-compressed:
   names.txt.gz      one line per entity in rank order: kind code, name, city (tab separated)
+  names/            the same names split for the page: h0, h1 and cNN.txt.gz (see influence/name_chunks.py)
   adj/NNN.json.gz   adjacency shards: {"start": first rank, "e": [entity, ...]}
   manifest.json     shard start ranks, link vocabulary, build info
 
@@ -285,6 +286,9 @@ def main(argv=None):
             manifest[key] = ranks[r[0]]
     with open(os.path.join(out, "manifest.json"), "w") as f:
         json.dump(manifest, f, separators=(",", ":"))
+    # the page loads names a piece at a time: a small head first, then chunks (adds "nm" to the manifest)
+    from .name_chunks import write as write_name_chunks
+    write_name_chunks(out)
     log("done:", idx, "shards")
 
 

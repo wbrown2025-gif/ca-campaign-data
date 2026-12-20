@@ -331,7 +331,7 @@ if [ -s "$D/graph_prev.db" ]; then
   python3 -m influence.whatsnew "$D/graph_prev.db" "$D/graph.db" "$OUT" $([ -d "$OUT.prev" ] && echo "$OUT.prev")
 fi
 cp web/explorer.html "$OUT/index.html"
-cp web/flow.js web/leads.html "$OUT/"
+cp web/flow.js web/names.js web/leads.html "$OUT/"
 bash scripts/to_b64.sh "$OUT" "$OUT/pub"
 
 if [ -n "$SNAPSHOT" ]; then

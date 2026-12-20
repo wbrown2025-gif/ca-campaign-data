@@ -6,22 +6,24 @@
 <title>Leads board: California political money</title>
 <meta name="description" content="Every pattern the California influence explorer finds, in one feed: money around votes, shared vendors, coworker and LLC bundles, money from groups that hide their donors, Form 700 conflicts, skipped votes and more. Filter, star, take notes and export a research packet. Each card is a lead to check, not proof.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&family=Source+Serif+4:opsz,wght@8..60,600;8..60,700&display=swap" rel="stylesheet">
 <style>
-/* Same survey-map look as the explorer: sea header, Overpass, money brown, lobbying magenta. */
-:root{color-scheme:light dark;--bg:#fbfbf2;--sea:#bfe3ee;--ink:#13242e;--mute:#53646c;--rule:#d9dccd;--panel:#ffffff;--money:#a8551b;--lob:#d6127e;--cmte:#1f6f9a;--org:#5b6b73;--bill:#6b48a8;--off:#2f7d32;--per:#13242e;--gov:#8a6400;--star:#a86f00;--hi:#fff3c4}
-@media(prefers-color-scheme:dark){:root{--bg:#0d1c24;--sea:#12303d;--ink:#e6eef0;--mute:#9db0b7;--rule:#25414d;--panel:#10252f;--money:#e08a4a;--lob:#ff5fae;--cmte:#5fb6e6;--org:#9fb0b8;--bill:#b49cf0;--off:#7fd483;--per:#e6eef0;--gov:#e0b84a;--star:#f2c14e;--hi:#3a3312}}
+/* Same newspaper look as the explorer: white page, black type, one red, Source Serif 4 headings and Inter text. */
+:root{color-scheme:light dark;--bg:#f6f6f4;--sea:#ffffff;--ink:#121212;--mute:#5b6166;--rule:#e0e0db;--panel:#ffffff;--accent:#e3120b;--link:#a3121b;--money:#9a5a12;--lob:#c8102e;--cmte:#2e6f8e;--org:#6b7378;--bill:#6d4c9f;--off:#2e7d32;--per:#121212;--gov:#8a6400;--star:#a86f00;--hi:#fff3c4}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1417;--sea:#151c20;--ink:#eceff0;--mute:#9ba6ab;--rule:#2a353b;--panel:#151c20;--accent:#ff5a4f;--link:#ff8f85;--money:#e0a050;--lob:#ff6b6b;--cmte:#6fb3d2;--org:#a3adb2;--bill:#b49cf0;--off:#7fd483;--per:#eceff0;--gov:#e0b84a;--star:#f2c14e;--hi:#3a3312}}
+:root[data-theme=light]{color-scheme:light;--bg:#f6f6f4;--sea:#ffffff;--ink:#121212;--mute:#5b6166;--rule:#e0e0db;--panel:#ffffff;--accent:#e3120b;--link:#a3121b;--money:#9a5a12;--lob:#c8102e;--cmte:#2e6f8e;--org:#6b7378;--bill:#6d4c9f;--off:#2e7d32;--per:#121212;--gov:#8a6400;--star:#a86f00;--hi:#fff3c4}
+:root[data-theme=dark]{color-scheme:dark;--bg:#0f1417;--sea:#151c20;--ink:#eceff0;--mute:#9ba6ab;--rule:#2a353b;--panel:#151c20;--accent:#ff5a4f;--link:#ff8f85;--money:#e0a050;--lob:#ff6b6b;--cmte:#6fb3d2;--org:#a3adb2;--bill:#b49cf0;--off:#7fd483;--per:#eceff0;--gov:#e0b84a;--star:#f2c14e;--hi:#3a3312}
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0}
-body{background:var(--bg);color:var(--ink);font:16px/1.55 Overpass,system-ui,sans-serif;overflow-x:clip}
-h1,h2,h3{font-weight:800;line-height:1.15;letter-spacing:-.02em;margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:'Source Serif 4',Georgia,serif;font-weight:700;line-height:1.15;letter-spacing:-.01em;margin:0}
 h1{font-size:clamp(28px,4vw,44px);text-wrap:balance}
 h2{font-size:clamp(21px,2.3vw,28px);text-wrap:balance}
 a{color:inherit}
 .skip{position:absolute;left:-999px;top:0}.skip:focus{left:8px;top:8px;background:var(--panel);padding:8px;z-index:50}
 .band{padding:clamp(18px,3vw,40px) max(4vw,16px)}
 .wrap{max-width:1180px;margin:0 auto}
-header{background:var(--sea)}
+header{background:var(--sea);border-top:4px solid var(--accent);border-bottom:1px solid var(--rule)}
 .topnav{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:14px}
 .topnav a{font-weight:600;text-decoration:none;display:inline-flex;align-items:center;min-height:44px;padding:0 2px}
 .topnav a:hover{text-decoration:underline}
@@ -35,12 +37,12 @@ header{background:var(--sea)}
 .prog .bar{width:min(260px,50vw);height:6px;border-radius:3px;background:var(--rule);overflow:hidden}
 .prog i{display:block;height:100%;width:0;background:var(--money);transition:width .3s}
 .wait{color:var(--mute)}
-input:focus-visible,button:focus-visible,select:focus-visible,textarea:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid var(--lob);outline-offset:2px}
+input:focus-visible,button:focus-visible,select:focus-visible,textarea:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid var(--link);outline-offset:2px}
 button{font-family:inherit}
-.act{font:600 15px Overpass,sans-serif;background:var(--ink);color:var(--bg);border:0;border-radius:6px;padding:10px 16px;min-height:44px;cursor:pointer}
-.ghost{font:600 15px Overpass,sans-serif;background:var(--panel);color:var(--ink);border:1px solid var(--rule);border-radius:6px;padding:8px 14px;min-height:44px;cursor:pointer}
+.act{font:600 15px Inter,sans-serif;background:var(--ink);color:var(--bg);border:0;border-radius:6px;padding:10px 16px;min-height:44px;cursor:pointer}
+.ghost{font:600 15px Inter,sans-serif;background:var(--panel);color:var(--ink);border:1px solid var(--rule);border-radius:6px;padding:8px 14px;min-height:44px;cursor:pointer}
 .ghost[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-.minebtn{font:600 15px Overpass,sans-serif;background:var(--panel);color:var(--ink);border:1px solid var(--rule);border-radius:22px;padding:8px 16px;min-height:44px;cursor:pointer}
+.minebtn{font:600 15px Inter,sans-serif;background:var(--panel);color:var(--ink);border:1px solid var(--rule);border-radius:22px;padding:8px 16px;min-height:44px;cursor:pointer}
 .minebtn[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 .minebtn .s{color:var(--star)}
 /* explanation */
@@ -48,7 +50,7 @@ button{font-family:inherit}
 details.explain>summary{cursor:pointer;list-style:none;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
 details.explain>summary::-webkit-details-marker{display:none}
 details.explain>summary h2{display:inline}
-details.explain>summary .tog{font-size:15px;color:var(--lob);text-decoration:underline}
+details.explain>summary .tog{font-size:15px;color:var(--link);text-decoration:underline}
 details.explain[open]>summary .tog .c{display:none}
 details.explain:not([open])>summary .tog .o{display:none}
 .note{font-size:15px;color:var(--mute);max-width:80ch}
@@ -61,20 +63,20 @@ details.explain:not([open])>summary .tog .o{display:none}
 .ty details{font-size:13.5px;color:var(--mute)}
 .ty details summary{cursor:pointer;min-height:28px}
 .ty .tk{margin:0;padding-left:18px;font-size:14px;line-height:1.4}.ty .tk li{margin:3px 0}.ty .tk .go{margin:0;padding:2px 0;min-height:30px;text-align:left}.ty .k{color:var(--mute);font-size:13px}
-.ty .go{margin-top:auto;align-self:flex-start;font:600 14px Overpass,sans-serif;background:none;border:0;color:var(--lob);cursor:pointer;padding:6px 0;min-height:36px;text-decoration:underline;text-underline-offset:2px}
+.ty .go{margin-top:auto;align-self:flex-start;font:600 14px Inter,sans-serif;background:none;border:0;color:var(--link);cursor:pointer;padding:6px 0;min-height:36px;text-decoration:underline;text-underline-offset:2px}
 .tlinks{font-size:14px;color:var(--mute);margin-top:14px;max-width:90ch}
 .tlinks a{margin-right:10px;white-space:nowrap}
 /* filters */
 .filters{display:grid;grid-template-columns:minmax(0,2.2fr) repeat(5,minmax(0,1fr)) auto;gap:10px;align-items:end;position:sticky;top:0;z-index:6;background:var(--bg);padding:10px 0;border-bottom:1px solid var(--rule)}
 .f label{display:block;font-size:13px;color:var(--mute);margin-bottom:3px;font-weight:600}
-.f input,.f select{width:100%;font:15px Overpass,sans-serif;padding:9px 10px;border:1px solid var(--rule);border-radius:6px;background:var(--panel);color:var(--ink);min-height:44px}
+.f input,.f select{width:100%;font:15px Inter,sans-serif;padding:9px 10px;border:1px solid var(--rule);border-radius:6px;background:var(--panel);color:var(--ink);min-height:44px}
 .minebar{margin:14px 0 0;padding:12px 14px;border:1px solid var(--rule);border-radius:8px;background:var(--panel)}
 .minebar[hidden]{display:none}
 .minebar .row{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
 .minebar textarea{width:100%;min-height:180px;margin-top:10px;font:13px ui-monospace,Menlo,monospace;background:var(--bg);color:var(--ink);border:1px solid var(--rule);border-radius:6px;padding:8px}
 .count{font-size:15px;color:var(--mute);margin:14px 0 10px;min-height:1.5em}
 .count b{color:var(--ink)}
-.count button{font:inherit;background:none;border:0;color:var(--lob);text-decoration:underline;cursor:pointer;padding:0 2px}
+.count button{font:inherit;background:none;border:0;color:var(--link);text-decoration:underline;cursor:pointer;padding:0 2px}
 .warn{font-size:14px;color:var(--ink);background:var(--hi);border-radius:6px;padding:8px 12px;margin:10px 0}
 .warn[hidden]{display:none}
 /* cards */
@@ -84,7 +86,7 @@ details.explain:not([open])>summary .tog .o{display:none}
 .lh{display:flex;gap:8px;align-items:flex-start}
 .lh .tags{display:flex;flex-wrap:wrap;gap:6px;align-items:center;flex:1}
 .badge{font-size:13px;font-weight:600;color:var(--c,var(--org));text-transform:uppercase;letter-spacing:.04em}
-.tchip{font:13px Overpass,sans-serif;border:1px solid var(--rule);background:var(--bg);color:var(--ink);border-radius:14px;padding:2px 9px;cursor:pointer;min-height:28px}
+.tchip{font:13px Inter,sans-serif;border:1px solid var(--rule);background:var(--bg);color:var(--ink);border-radius:14px;padding:2px 9px;cursor:pointer;min-height:28px}
 .sum{font-size:12px;font-weight:600;color:var(--mute);border:1px dashed var(--rule);border-radius:12px;padding:1px 8px}
 .star{flex:none;width:44px;height:44px;margin:-8px -6px 0 0;border:0;background:none;font-size:26px;line-height:1;color:var(--mute);cursor:pointer;border-radius:6px}
 .star[aria-pressed=true]{color:var(--star)}
@@ -98,25 +100,25 @@ details.explain:not([open])>summary .tog .o{display:none}
 .lc .names .k{color:var(--mute);font-size:13px}
 .lc .why{font-size:14px;color:var(--mute);margin:6px 0 0}
 .lc .why b{color:var(--ink);font-weight:600}
-a.nm{color:inherit;text-decoration:underline;text-decoration-color:color-mix(in srgb,var(--lob) 70%,transparent);text-decoration-thickness:1px;text-underline-offset:2px}
-a.nm:hover{color:var(--lob)}
+a.nm{color:inherit;text-decoration:underline;text-decoration-color:color-mix(in srgb,var(--link) 70%,transparent);text-decoration-thickness:1px;text-underline-offset:2px}
+a.nm:hover{color:var(--link)}
 a.nm.pend{color:var(--mute);text-decoration-style:dotted}
 .fl a{white-space:nowrap}
 .lc details.ev{margin-top:6px;font-size:14px}
-.lc details.ev summary{cursor:pointer;color:var(--lob);min-height:32px}
+.lc details.ev summary{cursor:pointer;color:var(--link);min-height:32px}
 .lc details.ev li{margin:4px 0}
 .acts{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:6px;font-size:14px}
 .acts a,.acts button{font:inherit;background:none;border:0;color:var(--mute);cursor:pointer;padding:6px 0;min-height:32px;text-decoration:underline;text-underline-offset:2px}
 .notebox{margin-top:8px}
 .notebox label{font-size:13px;color:var(--mute);display:block;margin-bottom:3px}
-.notebox textarea{width:100%;min-height:64px;font:15px Overpass,sans-serif;padding:8px 10px;border:1px solid var(--rule);border-radius:6px;background:var(--bg);color:var(--ink);resize:vertical}
+.notebox textarea{width:100%;min-height:64px;font:15px Inter,sans-serif;padding:8px 10px;border:1px solid var(--rule);border-radius:6px;background:var(--bg);color:var(--ink);resize:vertical}
 .old{font-size:13.5px;color:var(--mute);background:var(--bg);border-radius:6px;padding:6px 10px;margin:6px 0}
 .ph{border:1px dashed var(--rule);border-radius:8px;padding:16px;color:var(--mute);font-size:15px}
 .more{display:flex;justify-content:center;margin:18px 0 4px}
 .more button[hidden]{display:none}
 .toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--ink);color:var(--bg);border-radius:8px;padding:10px 14px;font-size:15px;display:flex;gap:12px;align-items:center;z-index:40;box-shadow:0 8px 30px rgb(0 0 0/.25);max-width:calc(100% - 24px)}
 .toast[hidden]{display:none}
-.toast button{font:600 15px Overpass,sans-serif;background:none;border:1px solid var(--bg);color:var(--bg);border-radius:6px;padding:6px 10px;min-height:40px;cursor:pointer}
+.toast button{font:600 15px Inter,sans-serif;background:none;border:1px solid var(--bg);color:var(--bg);border-radius:6px;padding:6px 10px;min-height:40px;cursor:pointer}
 section+section{border-top:1px solid var(--rule)}
 .method li{margin:6px 0}
 footer{font-size:14px;color:var(--mute);border-top:1px solid var(--rule)}
@@ -264,7 +266,18 @@ const nap=()=>new Promise(r=>setTimeout(r,0));
 
 // ---------- names: streamed once, keeping only the rows the leads use ----------
 let M=null,NEED=null,ROWS_DONE=0,NAMES_DONE=false,NAMES_FAILED=false;const NAMES=new Map();
-async function streamNames(onTick){const rd=(await byteStream('names.txt.gz')).getReader(),td=new TextDecoder();let row=0,carry='',t0=performance.now(),tick=t0;
+// The export splits the names (manifest.nm): h0 holds the first rows, h1 every later candidate, committee, firm,
+// official, bill and measure (each line led by its distance in rows from the one before), cNN the rest in row ranges.
+// Only the chunks holding rows these leads name are read, three at a time, in row order.
+async function streamNames(onTick){if(!M.nm||!M.nm.c)return streamWhole(onTick);
+ const take=(txt,a,gaps)=>{let p=0,r=a-1;while(p<txt.length){let nl=txt.indexOf('\n',p);if(nl<0)nl=txt.length;if(nl>p){let q=p;if(gaps){const t0=txt.indexOf('\t',q);r+=+txt.slice(q,t0);q=t0+1}else r++;
+  if(r>=0&&r<NEED.length&&NEED[r]){const t1=txt.indexOf('\t',q),t2=txt.indexOf('\t',t1+1);if(t1>q)NAMES.set(r,[txt.slice(q,t1),t2<0?txt.slice(t1+1,nl):txt.slice(t1+1,t2),t2<0?'':txt.slice(t2+1,nl)])}}p=nl+1}};
+ const [h0,h1]=await Promise.all([loadText('names/h0.txt.gz'),loadText('names/h1.txt.gz')]);take(h0,0,false);await nap();take(h1,M.nm.h,true);ROWS_DONE=M.nm.h;onTick(ROWS_DONE);
+ const C=M.nm.c.map(([a,b],i)=>({a,b,f:`names/c${String(i).padStart(2,'0')}.txt.gz`})).filter(c=>{for(let r=c.a;r<c.b&&r<NEED.length;r++)if(NEED[r])return true;return false});
+ const P=[],get=i=>i<C.length?(P[i]||(P[i]=loadText(C[i].f))):null;
+ for(let i=0;i<C.length;i++){get(i+1);get(i+2);const t=await get(i);await nap();take(t,C[i].a,false);ROWS_DONE=C[i].b;P[i]=null;onTick(ROWS_DONE)}
+ ROWS_DONE=Infinity}
+async function streamWhole(onTick){const rd=(await byteStream('names.txt.gz')).getReader(),td=new TextDecoder();let row=0,carry='',t0=performance.now(),tick=t0;
  const take=(line,r)=>{const a=line.indexOf('\t'),b=line.indexOf('\t',a+1);NAMES.set(r,[line.slice(0,a),b<0?line.slice(a+1):line.slice(a+1,b),b<0?'':line.slice(b+1)])};
  for(;;){const {done,value}=await rd.read();const buf=carry+(done?td.decode():td.decode(value,{stream:true}));let p=0,nl;
   while((nl=buf.indexOf('\n',p))>=0){if(row<NEED.length&&NEED[row])take(buf.slice(p,nl),row);row++;p=nl+1}
@@ -645,7 +658,7 @@ function namesDone(){NAMES_DONE=!NAMES_FAILED;if(!NAMES_FAILED)$('#prog').hidden
  LEADS=[...buildCore(P),...buildX(P),...buildTopics(T)];
  for(const L of LEADS){L.rows=L.rows.filter(r=>typeof r==='number');L.maxRow=L.rows.reduce((a,r)=>r<(M.n||Infinity)&&r>a?r:a,-1);linkTopics(L);BYID.set(L.id,L)}
  rankAll();stats();renderTypes();fillSelects();
- $('#asof').textContent=`Patterns built ${BUILT||'unknown'}; explorer data built ${M.built||'unknown'}${M.meta&&M.meta.campaigns_last_updated?`, campaign filings through ${String(M.meta.campaigns_last_updated).slice(0,10)}`:''}.`;
+ $('#asof').textContent=`Patterns built ${BUILT||'unknown'}; explorer data built ${M.built||'unknown'}${M.meta&&(M.meta.calaccess_export||M.meta.campaigns_last_updated)?`, campaign filings through ${String(M.meta.calaccess_export||M.meta.campaigns_last_updated).slice(0,10)}`:''}.`;
  NEED=new Uint8Array(M.n||0);for(const L of LEADS){for(const r of L.rows)if(r>=0&&r<NEED.length)NEED[r]=1;if(L.erows)for(const r of L.erows)if(r>=0&&r<NEED.length)NEED[r]=1}for(const b of TB.keys())if(b>=0&&b<NEED.length)NEED[b]=1;
  $('#prog').hidden=false;renderList();
  try{await streamNames(onTick)}catch(err){console.warn('names',err);NAMES_FAILED=true;$('#progtxt').textContent='Could not load the names; the links still open the explorer.'}

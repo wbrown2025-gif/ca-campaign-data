@@ -73,6 +73,24 @@ lobbying interests that also fund a bill's author), a network map, and a chain t
 two names. The artifact host only serves text types, so the published copy stores each .gz file
 base64-encoded as .b64.txt (`base64 -w0 f.json.gz > f.b64.txt`); the page decodes either form.
 
+### Fast start and search (Dec 20)
+
+The page no longer waits for all 1.9 million names (30 MB) before search works. `influence.name_chunks`
+(run at the end of `export_full`) splits `names.txt.gz` into `names/h0` (the top 50,000 rows), `names/h1`
+(every later candidate, committee, firm, official, bill, measure and government body, with row gaps) and
+`names/c00..c09` (the rest in row ranges, about 2.3 MB gzip each), and records them in `manifest.nm`.
+It also turns CAL-ACCESS's surname-first committee and firm names around ("RIVAS FOR ASSEMBLY 2024;
+ROBERT" becomes "ROBERT RIVAS FOR ASSEMBLY 2024"); `names.txt.gz` keeps the names as filed.
+
+`web/names.js` (shared by the explorer and the leads board) loads h0 and h1 first, about 2.8 MB, so search
+works in a second or two; the chunks follow three at a time. A profile draws at once and fills in names
+as their chunks arrive; the briefing and the "also in the records as" line wait for every name.
+Search matches the start of words (so "uber" no longer finds "Schubert"), folds accents and punctuation
+("pg&e" = "pge", "ab5" = "ab 5", "proposition" = "prop"), knows acronyms of big groups ("cta",
+"seiu", "wspa"), and ranks by match quality, kind (candidates and officials first) and size, with records
+of the same name and kind folded into one line. "See all matches" opens `#find=words`, grouped by kind.
+`node` can load names.js for testing (`module.exports`).
+
 ### More sources (Dec 10)
 
 ```
