@@ -104,6 +104,18 @@ python -m influence.export_full graph.db bills.duckdb OUT nonprofits_full.json
 - Nonprofits: every org in the graph found in the IRS Exempt Organizations master file (name match, city
   tie-break), with its latest e-filed 990/990-EZ/990-PF read from the GivingTuesday mirror or, for returns it
   lacks, straight from the IRS monthly zips by HTTP range request (Deflate64 needs `pip install inflate64`).
+  Since Dec 2026 (PARSER 2) it also reads two earlier tax years (`history`), the money lines and yes/no answers
+  of Parts IV, VI, VIII, IX and X (government grants, lobbying, officials' travel, fundraising fees, insider loans,
+  diversion of assets, excess benefit, campaign activity, family ties, policies), Schedule O text for family ties
+  and diversions, and Schedules C (payments to 527 political organizations), G (professional fundraisers and
+  events), I (grants, with the recipient's state), L (insider deals and loans) and R (related organizations and
+  the money moving between them). Returns are cached in IRS_DIR/xml.sqlite. Since about Dec 17 2026 most IRS zip
+  batches answer with a redirect to a 404 page, so the GivingTuesday copy is the source; ProPublica's XML
+  download answers scripts with a bot challenge and is not used.
+- 990 links, loaded after every other source (so state vendors, grantees and 527 groups get theirs): officers
+  (`employs`, people in the group's city), Schedule I grants, contractors and professional fundraisers (`paid`),
+  related organizations (`related`) with Schedule R transfers as `grant` links, `paid_527` (Schedule C) and
+  `insider_deal` (Schedule L). A group named on another's schedule is found by the EIN the filer gave, else by name.
 - Bill positions: support/opposition lists parsed from every committee and floor analysis in the leginfo
   pubinfo archives (Word files), latest analysis wins, sponsor flag kept. Edge types `supported` / `opposed`.
 - Export adds per-link notes (gift descriptions, behest purposes, expense category), spending totals by
@@ -275,7 +287,12 @@ python -m influence.build_graph ... --earmarks earmarks.duckdb --revoked revoked
 python -m influence.patterns_earmarks graph.db OUT earmarks.duckdb bills.duckdb   # em
 python -m influence.patterns_revoked graph.db OUT revoked.duckdb                  # rv
 python -m influence.patterns_fines graph.db OUT fppc.duckdb                       # fn
+python -m influence.patterns_nonprofits graph.db OUT nonprofits_full.json         # n5 nl nw nt
 ```
+
+`patterns_nonprofits` lists nonprofits' payments to political organizations (n5), insider deals at groups that
+also took public money or spent on politics (nl), warning signs groups reported about themselves (nw) and
+officials' travel or entertainment beside the gifts on record (nt).
 
 FPPC respondents come from each document's title or its RESPONDENT(S) field, split at commas and semicolons;
 `stage_fppc.real_names` drops what is left over that is no respondent: form labels, roles, the city and state

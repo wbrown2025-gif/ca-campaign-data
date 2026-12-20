@@ -320,6 +320,8 @@ run sl python3 -m influence.patterns_slate "$D/graph.db" "$OUT" "$D/slate.duckdb
 [ -s "$D/revoked/revoked.duckdb" ] && run rv python3 -m influence.patterns_revoked "$D/graph.db" "$OUT" \
   "$D/revoked/revoked.duckdb"
 [ -s "$D/fppc/fppc.duckdb" ] && run fi python3 -m influence.patterns_fines "$D/graph.db" "$OUT" "$D/fppc/fppc.duckdb"
+[ -s "$D/nonprofits_full.json" ] && run np python3 -m influence.patterns_nonprofits "$D/graph.db" "$OUT" \
+  "$D/nonprofits_full.json"
 step "patterns and topics"
 python3 -m influence.patterns "$D/graph.db" "$D/stage.duckdb" "$OUT"
 python3 -m influence.topics "$D/graph.db" "$D/stage.duckdb" "$OUT"

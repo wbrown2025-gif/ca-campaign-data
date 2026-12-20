@@ -92,48 +92,321 @@ def load_bills(g, path, log=print):
     con.close()
 
 
-def load_nonprofits(g, path, log=print):
-    """IRS 990 facts for nonprofits already in the graph: EIN, revenue, officers, grants made, related orgs."""
-    from .normalize import org_key
-    data = [r for r in json.load(open(path)) if r.get("norm") != "__misses__"]
-    N = "irs990"
-    n = 0
+HONORIFIC = {"MR", "MRS", "MS", "MISS", "MX", "DR", "REV", "HON", "PROF", "SIR", "THE", "FR", "SR.", "DR."}
+SUFFIX = {"JR", "SR", "II", "III", "IV", "MD", "PHD", "ESQ", "CPA", "DDS", "RN", "JD", "MBA", "DO", "CFRE", "EDD"}
+NOT_A_NAME = re.compile(r"^(NONE|N/?A|SEE .*|VARIOUS|NOT APPLICABLE|TOTALS?|.*SCHEDULE O.*|.*STATEMENT.*)$", re.I)
+SCHED_R = {"A": "interest, annuities, royalties or rent from it", "B": "gifts, grants or capital it gave",
+           "C": "gifts, grants or capital it received", "D": "loans or guarantees it made", "E": "loans or guarantees it got",
+           "F": "dividends from it", "G": "assets sold to it", "H": "assets bought from it", "I": "assets exchanged",
+           "J": "facilities or equipment leased to it", "K": "facilities or equipment leased from it",
+           "L": "services or fundraising done for it", "M": "services or fundraising done by it",
+           "N": "shared facilities, equipment or mailing lists", "O": "shared paid staff",
+           "P": "expenses reimbursed to it", "Q": "expenses reimbursed by it", "R": "other cash or property given to it",
+           "S": "other cash or property received from it"}
+
+
+def person_name(nm):
+    """'JOHN A SMITH JR', 'Smith, John' or 'DR JANE DOE' -> (last, first); None when it does not look like a person."""
+    nm = re.sub(r"\s+", " ", nm or "").strip()
+    if not nm or NOT_A_NAME.match(nm) or re.search(r"\d|&|/", nm):
+        return None
+    if "," in nm:
+        last, _, rest = nm.partition(",")
+        toks = [t for t in rest.replace(".", " ").split() if t.upper() not in HONORIFIC | SUFFIX]
+        last = " ".join(t for t in last.split() if t.upper() not in SUFFIX)
+        return (last, toks[0]) if toks and last else None
+    toks = [t for t in nm.replace(".", " ").split() if t.upper() not in HONORIFIC]
+    while len(toks) > 2 and toks[-1].upper() in SUFFIX:
+        toks.pop()
+    if len(toks) < 2 or len(toks) > 5:
+        return None
+    return toks[-1], toks[0]
+
+
+# words that mark a business (not LAW or CHURCH alone: both are common surnames, as in Steven Law)
+BUSINESS = re.compile(r"\b(CONSULTING|CONSULTANTS?|STRATEGIES|STRATEGY|ADVISORS?|ADVISORY|PLLC|PC|PA|LAW FIRM|LEGAL|FIRM|"
+                      r"OFFICES?|MEDIA|COMMUNICATIONS|MARKETING|PUBLIC RELATIONS|DESIGN|STUDIOS?|PROPERTIES|PROPERTY|"
+                      r"REALTY|REAL ESTATE|INVESTMENTS?|DEVELOPMENT|CONSTRUCTION|CONTRACTORS?|INSURANCE|AGENCY|"
+                      r"ACCOUNTING|ACCOUNTANCY|CPAS|PARTNERS|SOLUTIONS|PRODUCTIONS|PRINTING|STAFFING|TECHNOLOGY|"
+                      r"HOSPITAL|MEDICAL|CLINIC|SCHOOL|UNIVERSITY|COLLEGE|CHURCH OF|MINISTRIES|ACADEMY|ESTATE|ESTATES)\b")
+
+
+def is_org_name(nm):
+    from .load_527 import ORGISH
+    c = clean(nm or "")
+    return bool(ORGISH.search(c) or BUSINESS.search(c)) or len((nm or "").split()) > 5
+
+
+def nonprofit_nodes(g, data):
+    """(record, its node) for each record that matches an organization already in the graph."""
+    out = []
     for rec in data:
         e = g.ids.get(("org", rec["norm"])) or g.org_alias.get(rec["norm"])
         if not e:
             continue
         while e in g.remap:
             e = g.remap[e]
-        r = g.rows[e - 1]
-        sub = rec.get("kind") or {3: "501(c)(3) charity", 4: "501(c)(4) social welfare", 5: "501(c)(5) labor", 6: "501(c)(6) trade group"}.get(rec.get("subsection"), "nonprofit")
-        rev = f", revenue ${rec['revenue']:,.0f} ({rec.get('year') or ''})" if rec.get("revenue") else ""
-        r[7] = f"{sub}, EIN {rec['ein']}{rev}"
-        r[6] = r[6] or rec["ein"]
-        city = (rec.get("city") or "").upper()
-        yr = f"{rec.get('year')}-12-31" if rec.get("year") else None
-        for p in rec.get("officers", []):
-            nm = re.sub(r"\s+", " ", p["name"]).strip()
-            parts = nm.replace(",", " ").split()
-            if len(parts) < 2:
-                continue
-            first, last = parts[0], parts[-1]
-            if last.upper() in ("JR", "SR", "II", "III", "MD", "PHD", "ESQ") and len(parts) > 2:
-                last = parts[-2]
-            pe = g.person(last, first, city, None, N)
-            g.edge(e, pe, "employs", p.get("comp") or None, yr, "990 officer or key employee", p.get("title"), N, rec.get("object_id"))
-            n += 1
-        for gr in rec.get("grants", []):
-            dst = g.org(gr["name"], (gr.get("city") or "").upper() or None, None, N)
-            g.edge(e, dst, "grant", gr["amount"], yr, "990 Schedule I grant", gr.get("purpose"), N, rec.get("object_id"))
-        for c in rec.get("contractors", []):
-            nm = (c.get("name") or "").strip()
-            if nm and c.get("amount"):
-                dst = g.org(nm, (c.get("city") or "").upper() or None, None, N)
-                g.edge(e, dst, "paid", c["amount"], yr, "990 contractor", (c.get("services") or "")[:200] or None, N, rec.get("object_id"))
-        for rel in rec.get("related", []):
-            dst = g.org(rel["name"], None, None, N)
-            g.edge(e, dst, "related", None, yr, "990 Schedule R related organization", rel.get("relation"), N, rec.get("object_id"))
-    log(f"  nonprofits enriched: {len(data):,}; officers linked: {n:,}")
+        out.append((rec, e))
+    return out
+
+
+def filing_date(rec):
+    pe = rec.get("period_end") or ""
+    if re.match(r"\d{4}-\d{2}-\d{2}$", pe):
+        return pe
+    return f"{rec.get('year')}-12-31" if rec.get("year") else None
+
+
+class EinBook:
+    """EIN -> node, for groups that report each other by EIN on their 990 schedules."""
+    def __init__(self, g, path):
+        from .load_revoked import graph_eins
+        self.g = g
+        self.map = {e: set(v) for e, v in graph_eins(g, path)[0].items()}
+
+    @staticmethod
+    def ok(ein):
+        ein = re.sub(r"\D", "", ein or "")
+        return ein if len(ein) == 9 and ein not in ("000000000", "999999999") else None
+
+    def find(self, ein, name):
+        from .load_revoked import live
+        from .normalize import org_key
+        ein = self.ok(ein)
+        nodes = {live(self.g, n) for n in self.map.get(ein, ())} if ein else set()
+        if not nodes:
+            return None
+        if len(nodes) > 1:
+            k = org_key(name or "")
+            same = [n for n in nodes if self.g.rows[n - 1][3] == k]
+            return min(same or nodes)
+        return next(iter(nodes))
+
+    def org(self, name, city, state, ein, source):
+        """The node for a group another group reported: by EIN when a node carries it, otherwise by name. A new node
+        made here notes the EIN the filer gave."""
+        from .normalize import org_key
+        n = self.find(ein, name)
+        if n:
+            return n
+        k = org_key(name or "")
+        if not k:
+            return None
+        existed = ("org", k) in self.g.ids or k in self.g.org_alias
+        n = self.g.org(name, (city or "").upper() or None, state, source)
+        e = self.ok(ein)
+        if n and e and not existed:
+            self.g.set_detail(n, f"EIN {e}, as listed on another group's IRS 990")
+            self.map.setdefault(e, set()).add(n)
+        return n
+
+
+def load_nonprofits(g, path, log=print):
+    """IRS 990 facts for nonprofits in the graph (EIN, revenue, officers, grants made, contractors) and the schedules
+    that tie a group to others (related organizations, political organizations, insiders, fundraisers). Runs after
+    every other source, the 527 groups included, so a Schedule C payment finds its political organization by EIN.
+    In rounds: a group with its own record that is first named on another group's 990 (a grantee, a related group)
+    gets its facts in the next round. influence.nonprofits_bulk reads groups at most one step from the rest of the
+    map, so the rounds stop there."""
+    data = [r for r in json.load(open(path)) if r.get("norm") != "__misses__"]
+    book = EinBook(g, path)
+    n = ng = 0
+    cnt = dict(related=0, transfers=0, pol=0, insiders=0, fundraisers=0)
+    done = set()
+    for rnd in range(4):
+        todo = [(rec, e) for rec, e in nonprofit_nodes(g, data) if rec["norm"] not in done]
+        if not todo:
+            break
+        for rec, e in todo:
+            done.add(rec["norm"])
+            n, ng = load_one_nonprofit(g, book, rec, e, n, ng)
+        for rec, e in todo:
+            nonprofit_ties(g, book, rec, e, cnt)
+        log(f"  nonprofits, round {rnd + 1}: {len(todo):,} groups")
+    log(f"  nonprofits enriched: {len(done):,} of {len(data):,}; officers linked: {n:,}; grants: {ng:,}")
+    log("  990 ties: " + ", ".join(f"{k} {v:,}" for k, v in cnt.items()))
+
+
+def load_one_nonprofit(g, book, rec, e, n, ng):
+    """One group's 990 facts, officers, grants and contractors; returns the running officer and grant counts."""
+    N = "irs990"
+    r = g.rows[e - 1]
+    sub = rec.get("kind") or {3: "501(c)(3) charity", 4: "501(c)(4) social welfare", 5: "501(c)(5) labor", 6: "501(c)(6) trade group"}.get(rec.get("subsection"), "nonprofit")
+    rev = f", revenue ${rec['revenue']:,.0f} ({rec.get('year') or ''})" if rec.get("revenue") else ""
+    r[7] = f"{sub}, EIN {rec['ein']}{rev}"
+    r[6] = r[6] or rec["ein"]
+    if book.ok(rec.get("ein")):
+        book.map.setdefault(book.ok(rec["ein"]), set()).add(e)
+    city = (rec.get("city") or "").upper()
+    yr = filing_date(rec)
+    fid = rec.get("object_id")
+    for p in rec.get("officers", [])[:60]:
+        pn = person_name(p["name"])
+        if not pn or is_org_name(p["name"]):
+            continue
+        pe = g.person(pn[0], pn[1], city, None, N)
+        roles = {"d": "director", "o": "officer", "k": "key employee", "h": "highly paid employee", "f": "former"}
+        role = ", ".join(roles[c] for c in (p.get("roles") or "") if c in roles)
+        note = "; ".join(x for x in (p.get("title"), role,
+                                     f"${p['rel_comp']:,.0f} of the pay came from related organizations" if p.get("rel_comp") else None) if x)
+        g.edge(e, pe, "employs", p.get("comp") or None, yr, "990 officer or key employee", note or None, N, fid)
+        n += 1
+    grants = rec.get("grants", [])
+    for i, gr in enumerate(grants):
+        dst = book.find(gr.get("ein"), gr["name"])
+        if not dst and not (i < 150 or gr.get("state") == "CA" or (gr.get("amount") or 0) >= 100_000):
+            continue
+        dst = dst or book.org(gr["name"], gr.get("city"), gr.get("state"), gr.get("ein"), N)
+        g.edge(e, dst, "grant", gr["amount"], yr, "990 Schedule I grant", gr.get("purpose"), N, fid)
+        ng += 1
+    for c in rec.get("contractors", []):
+        nm = (c.get("name") or "").strip()
+        if nm and c.get("amount") and not NOT_A_NAME.match(nm):
+            dst = g.org(nm, (c.get("city") or "").upper() or None, None, N)
+            g.edge(e, dst, "paid", c["amount"], yr, "990 contractor", (c.get("services") or "")[:200] or None, N, fid)
+    return n, ng
+
+
+def code_label(code):
+    c = re.sub(r"[^0-9A-Z]", "", (code or "").upper())
+    m = re.match(r"501C(\d+)", c)
+    if m:
+        return f"501(c)({m.group(1)})"
+    return {"527": "527 political organization", "501A": "501(a)", "4947A1": "charitable trust"}.get(c, code or "")
+
+
+def nonprofit_ties(g, book, rec, e, cnt):
+    """One group's 990 schedules that tie it to others, as links: related organizations and the money moving
+    between them (Schedule R), political organizations it paid (Schedule C Part I-C), deals with its own insiders
+    (Schedule L) and professional fundraisers (Schedule G). cnt counts the links made, by kind."""
+    from .normalize import org_key
+    N = "irs990"
+    yr = filing_date(rec)
+    fid = rec.get("object_id")
+    city = (rec.get("city") or "").upper()
+    me = org_key(rec.get("name") or "")
+    # ---- Schedule R
+    tx = {}
+    for t in rec.get("related_tx", []):
+        tx.setdefault(org_key(t["name"]), []).append(t)
+    seen = set()
+    for rel in rec.get("related", []):
+        if org_key(rel["name"]) == me:
+            continue
+        dst = book.org(rel["name"], rel.get("city"), rel.get("state"), rel.get("ein"), N)
+        if not dst or dst == e:
+            continue
+        kind = rel.get("kind")
+        if kind == "exempt":
+            what = f"related tax-exempt group, {code_label(rel.get('code'))}".rstrip(", ")
+        elif kind == "disregarded":
+            what = "an entity it wholly owns (disregarded for tax)"
+        else:
+            what = f"related {(rel.get('entity') or ('partnership' if kind == 'partnership' else 'taxable corporation or trust')).lower()}"
+            if rel.get("pct"):
+                what += f", {rel['pct']:g}% share"
+        ctl = rel.get("controller")
+        if (rel.get("control") or "").lower() in ("true", "1", "x"):
+            what += "; this group controls it"
+        elif ctl and org_key(ctl) != org_key(rel["name"]):
+            what += f"; controlled by {ctl}"
+        if rel.get("activity"):
+            what += f"; {rel['activity'].strip().lower()}"
+        moves = tx.pop(org_key(rel["name"]), [])
+        money = {}
+        for t in moves:
+            money[t["code"]] = money.get(t["code"], 0) + (t.get("amount") or 0)
+        if money:
+            what += "; " + ", ".join(f"{SCHED_R.get(c, c)} ${v:,.0f}" for c, v in sorted(money.items(), key=lambda x: -x[1]))
+        if (dst, what) in seen:
+            continue
+        seen.add((dst, what))
+        g.edge(e, dst, "related", None, yr, "990 Schedule R related organization", what[:400], N, fid)
+        cnt["related"] += 1
+        for c, v in money.items():
+            if v and c in ("B", "R"):
+                g.edge(e, dst, "grant", v, yr, "990 Schedule R transfer to a related organization", SCHED_R[c], N, fid)
+                cnt["transfers"] += 1
+            elif v and c in ("C", "S"):
+                g.edge(dst, e, "grant", v, yr, "990 Schedule R transfer from a related organization", SCHED_R[c], N, fid)
+                cnt["transfers"] += 1
+    for k, moves in tx.items():          # money moving to related groups not listed in Part II-IV under that name
+        nm = moves[0]["name"]
+        dst = book.org(nm, None, None, None, N)
+        if not dst or dst == e:
+            continue
+        for t in moves:
+            c, v = t["code"], t.get("amount") or 0
+            if v and c in ("B", "R"):
+                g.edge(e, dst, "grant", v, yr, "990 Schedule R transfer to a related organization", SCHED_R[c], N, fid)
+                cnt["transfers"] += 1
+            elif v and c in ("C", "S"):
+                g.edge(dst, e, "grant", v, yr, "990 Schedule R transfer from a related organization", SCHED_R[c], N, fid)
+                cnt["transfers"] += 1
+    # ---- Schedule C Part I-C: payments to political organizations
+    for p in rec.get("pol527", []):
+        amt = (p.get("paid") or 0) + (p.get("passed") or 0)
+        dst = book.org(p["name"], p.get("city"), p.get("state"), p.get("ein"), N)
+        if not dst or dst == e:
+            continue
+        bits = []
+        if p.get("paid"):
+            bits.append(f"${p['paid']:,.0f} from its own funds")
+        if p.get("passed"):
+            bits.append(f"${p['passed']:,.0f} in contributions it collected and passed along")
+        where = ", ".join(x for x in (p.get("city"), p.get("state")) if x)
+        note = "; ".join(x for x in ("; ".join(bits), f"EIN {p['ein']}" if p.get("ein") else None, where or None) if x)
+        g.edge(e, dst, "paid_527", amt or None, yr, "990 Schedule C payment to a political organization", note or None, N, fid)
+        cnt["pol"] += 1
+    # ---- Schedule L: deals with its own insiders
+    labels = {"business": "990 Schedule L business deal with an insider", "loan": "990 Schedule L loan with an insider",
+              "grant": "990 Schedule L grant or help to an insider", "excess benefit": "990 Schedule L excess benefit transaction"}
+    for it in rec.get("insiders", []):
+        nm = (it.get("name") or "").strip()
+        if not nm or NOT_A_NAME.match(nm):
+            continue
+        pn = None if is_org_name(nm) else person_name(nm)
+        dst = g.person(pn[0], pn[1], city, None, N) if pn else book.org(nm, None, None, None, N)
+        if not dst or dst == e:
+            continue
+        bits = [it.get("rel"), it.get("desc")]
+        if it["kind"] == "loan":
+            bits.append("loan from the group" if it.get("from_org") else "loan to the group" if it.get("to_org") else None)
+            if it.get("balance"):
+                bits.append(f"${it['balance']:,.0f} still owed")
+            if it.get("default"):
+                bits.append("in default")
+            if it.get("approved") is False:
+                bits.append("not approved by the board")
+            if it.get("written") is False:
+                bits.append("no written agreement")
+        if it["kind"] == "business" and it.get("share"):
+            bits.append("shares the group's revenue")
+        if it["kind"] == "excess benefit":
+            bits.append("corrected" if it.get("corrected") else "not reported as corrected" if it.get("corrected") is False else None)
+        if it["kind"] == "grant" and it.get("purpose"):
+            bits.append(it["purpose"])
+        kept = []
+        for b in bits:       # 'See Part V' and repeats say nothing
+            b = re.sub(r"\s+", " ", b or "").strip()
+            if b and not re.match(r"^(SEE|REFER TO)\b|^N/?A$", b, re.I) and b.lower() not in (k.lower() for k in kept):
+                kept.append(b)
+        note = "; ".join(kept)[:500]
+        g.edge(e, dst, "insider_deal", it.get("amount") or None, yr, labels[it["kind"]], note or None, N, fid)
+        cnt["insiders"] += 1
+    # ---- Schedule G: professional fundraisers
+    for f in rec.get("fundraisers", []):
+        nm = (f.get("name") or "").strip()
+        if not nm or NOT_A_NAME.match(nm):
+            continue
+        dst = book.org(nm, f.get("city"), f.get("state"), None, N)
+        if not dst or dst == e:
+            continue
+        note = (f"{(f.get('activity') or 'fundraising').strip().lower()}: raised ${f.get('gross') or 0:,.0f}, the fundraiser "
+                f"kept ${f.get('kept') or 0:,.0f}, the group got ${f.get('net') or 0:,.0f}"
+                + ("; the fundraiser held the money" if f.get("custody") else ""))
+        g.edge(e, dst, "paid", f.get("kept") or None, yr, "990 professional fundraiser", note[:300], N, fid)
+        cnt["fundraisers"] += 1
 
 
 def load_positions(g, path, log=print):

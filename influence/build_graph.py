@@ -343,9 +343,6 @@ def main(argv=None):
     if a.bills:
         from .load_extra import load_bills
         load_bills(g, a.bills)
-    if a.nonprofits:
-        from .load_extra import load_nonprofits
-        load_nonprofits(g, a.nonprofits)
     if a.positions:
         from .load_extra import load_positions
         load_positions(g, a.positions)
@@ -402,6 +399,12 @@ def main(argv=None):
         from .load_earmarks import load_earmarks
         load_earmarks(g, a.earmarks)
         meta["earmarks"] = "yes"
+    if a.nonprofits:
+        # after every source that adds organizations (state vendors, grantees, federal recipients, 527 groups...), so
+        # each group matched to an IRS return gets its officers, grants and schedules; before the revocations, which
+        # read these ties too. A Schedule C payment finds its political organization by the EIN the filer gave.
+        from .load_extra import load_nonprofits
+        load_nonprofits(g, a.nonprofits)
     if a.revoked:   # after every money source: it reads their ties to find money moved after a revocation
         from .load_revoked import load_revoked
         load_revoked(g, a.revoked, nonprofits=a.nonprofits)

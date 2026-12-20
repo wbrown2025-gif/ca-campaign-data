@@ -28,11 +28,11 @@ TYPES = ["gave", "paid", "hired", "employs", "lobbied", "behested", "requested",
          "fed_gave", "sponsors", "state_paid",
          # newer sources; the explorer reads labels by name from manifest.types, so new types go at the end
          "officer", "awarded", "holds", "income", "position", "slate_support", "slate_oppose",
-         "earmarked", "fined", "revoked", "honored"]
+         "earmarked", "fined", "revoked", "honored", "paid_527", "insider_deal"]
 NOTE_TYPES = ("paid", "hired", "employs", "behested", "requested", "behest_payer", "gift", "grant",
               "supported", "opposed", "related", "ie_support", "ie_oppose", "lobbied",
               "fed_gave", "sponsors", "state_paid", "officer", "awarded", "holds", "income", "position",
-              "slate_support", "slate_oppose", "earmarked", "fined", "revoked", "honored")
+              "slate_support", "slate_oppose", "earmarked", "fined", "revoked", "honored", "paid_527", "insider_deal")
 CAT_TYPES = ("paid", "state_paid", "fed_gave", "hired", "lobbied", "awarded",
              "holds", "income", "position", "honored")   # rows also carry the category
 SPEND = {"paid": ("so", "si"), "state_paid": ("go", "gi")}         # totals by category, out and in
@@ -160,15 +160,73 @@ def main(argv=None):
         r_of = dict(d.execute("select id, r from rank").fetchall())
         keep = ("ein", "name", "kind", "city", "state", "ntee", "ruling", "form", "year", "revenue", "expenses", "assets",
                 "contributions", "program_revenue", "grants_paid", "salaries", "employees", "mission", "website",
-                "bmf_revenue", "bmf_assets", "private_foundation", "grants_count", "lobbying_irs", "political_irs")
+                "bmf_revenue", "bmf_assets", "private_foundation", "grants_count", "lobbying_irs", "political_irs",
+                # 990 money lines, board and balance-sheet items (influence.nonprofits_bulk PARSER 2)
+                "gov_grants", "fed_campaigns", "dues", "related_in", "noncash", "invest_income", "fundraising_exp",
+                "prof_fundraising", "net_assets", "volunteers", "board", "board_indep", "over_100k", "contractors_100k",
+                "nondeductible", "spent_527", "grants_orgs", "grants_people", "grants_foreign", "officer_pay",
+                "lobbying_fees", "officials_travel", "affiliates_paid", "advertising", "fundraising_fees", "program_exp",
+                "mgmt_exp", "fundraising_col", "events_net", "events_gross", "events_contrib", "loans_from_insiders",
+                "loans_to_insiders", "principal_officer", "subsection", "period_end", "object_id")
+        R0 = lambda x: round(x) if isinstance(x, float) else x
         for rec in json.load(open(np_path)):
             eid = ids.get(rec.get("norm"))
             if eid in r_of:
-                p = {k: rec[k] for k in keep if rec.get(k) not in (None, "", [], False)}
-                p["officers"] = [[o["name"], o.get("title"), round(o.get("comp") or 0)] for o in rec.get("officers", [])[:15]]
+                p = {k: R0(rec[k]) for k in keep if rec.get(k) not in (None, "", [], False)}
+                p["officers"] = [[o["name"], o.get("title"), round(o.get("comp") or 0), o.get("roles") or "",
+                                  round(o.get("rel_comp") or 0)] for o in rec.get("officers", [])[:25]]
                 p["contractors"] = [[c["name"], c.get("services"), round(c.get("amount") or 0)] for c in rec.get("contractors", [])[:8]]
                 if rec.get("mission"):
                     p["mission"] = rec["mission"][:600]
+                fl = {k: 1 for k, v in (rec.get("flags") or {}).items() if v}
+                for k in ("coi_policy", "whistleblower", "audited"):     # these matter when the answer is no
+                    if (rec.get("flags") or {}).get(k) is False:
+                        fl["no_" + k] = 1
+                    fl.pop(k, None)
+                if fl:
+                    p["flags"] = fl
+                if rec.get("notes"):
+                    p["notes"] = {k: v[:700] for k, v in rec["notes"].items() if (rec.get("flags") or {}).get(k)}
+                    if not p["notes"]:
+                        del p["notes"]
+                nosee = lambda t: "" if re.match(r"^\s*(SEE|REFER)\b", t or "", re.I) else (t or "")   # 'See Part V'
+                ins = [[i["kind"], i.get("name") or "", nosee(i.get("rel"))[:200], nosee(i.get("desc"))[:240],
+                        round(i.get("amount") or 0), round(i.get("balance") or 0) if i["kind"] == "loan" else 0,
+                        1 if i.get("default") else 0] for i in rec.get("insiders", [])[:15]]
+                if ins:
+                    p["insiders"] = ins
+                pol = [[x["name"], x.get("ein") or "", ", ".join(y for y in (x.get("city"), x.get("state")) if y),
+                        round(x.get("paid") or 0), round(x.get("passed") or 0)] for x in rec.get("pol527", [])[:15]]
+                if pol:
+                    p["pol527"] = pol
+                fr = [[x["name"], x.get("activity") or "", round(x.get("gross") or 0), round(x.get("kept") or 0),
+                       round(x.get("net") or 0)] for x in rec.get("fundraisers", [])[:8]]
+                if fr:
+                    p["fundraisers"] = fr
+                money = {}
+                for t in rec.get("related_tx", []):
+                    k = (t["name"] or "").upper()
+                    money.setdefault(k, {}).setdefault(t["code"], 0)
+                    money[k][t["code"]] += t.get("amount") or 0
+                rel = []
+                for x in rec.get("related", [])[:400]:
+                    mv = money.get((x["name"] or "").upper(), {})
+                    rel.append([x["name"], x.get("kind") or "", x.get("code") or x.get("entity") or "",
+                                x.get("domicile") or x.get("state") or "", 1 if (x.get("control") or "").lower() in ("true", "1", "x") else 0,
+                                (x.get("activity") or "")[:80], {c: round(v) for c, v in mv.items() if v}])
+                rel.sort(key=lambda r: (-sum(r[6].values()), r[1] != "exempt", r[0]))
+                if rel:
+                    p["related"] = rel[:25]
+                    p["related_n"] = len(rec.get("related", []))
+                ev = [[" / ".join(x.get("names") or []), round(x.get("gross") or 0), round(x.get("net") or 0)]
+                      for x in rec.get("events", [])[:2] if x.get("gross")]
+                if ev:
+                    p["events"] = ev
+                hist = [[h.get("year"), R0(h.get("revenue")), R0(h.get("expenses")), R0(h.get("assets")), R0(h.get("top_pay")),
+                         R0(h.get("gov_grants")), R0(h.get("political_irs")), R0(h.get("lobbying_irs"))]
+                        for h in rec.get("history", []) if h.get("year")]
+                if hist:
+                    p["history"] = hist
                 npro[r_of[eid]] = p
         log("nonprofit profiles:", len(npro))
 

@@ -23,7 +23,8 @@ from datetime import date, timedelta
 
 MONEY = {"gave": "Contributions", "ie_support": "Outside spending to support", "ie_oppose": "Outside spending to oppose",
          "behested": "Behested payments", "hired": "Lobbying fees", "gift": "Gifts to officials",
-         "fed_gave": "Federal and national contributions", "honored": "Federal lobbyists' payments honoring members of Congress"}
+         "fed_gave": "Federal and national contributions", "honored": "Federal lobbyists' payments honoring members of Congress",
+         "paid_527": "Nonprofits' payments to political organizations (IRS 990 Schedule C)"}
 PUBLIC = {"state_paid": "State payments to vendors", "awarded": "State and federal awards",
           "earmarked": "State budget earmarks", "fined": "FPPC fines"}
 MIN_DELTA = 1000
@@ -238,6 +239,10 @@ def main(argv=None):
         for t, (n, total, rows) in g.items():
             if not n:
                 continue
+            if not to.get(t):   # a source read for the first time: all of it would look new
+                L += [f"### {types[t]}: read for the first time in this build ({tn.get(t, 0):,} ties), so none of it "
+                      "is counted as new", ""]
+                continue
             L += [f"### {types[t]}: {n:,} new or grown ties, {usd(total)}", ""]
             for a_, b_, tot, ld, s, d, bef in rows:
                 fid = latest_filing(con, s, d, t)
@@ -278,7 +283,7 @@ def main(argv=None):
             before = xo.get(k, ("", {}))[1]
             fresh = [(txt, who, amt) for txt, (who, amt) in rows.items() if txt not in before and keep(txt, who)]
             if fresh:
-                parts += [f"### {title}", ""] + [
+                parts += [f"### {title}{'' if k in xo else ' (a new list in this build)'}", ""] + [
                     f"- {label(txt, who)}{who + ': ' if who and who.lower() not in txt.lower() else ''}{txt}"
                     for txt, who, amt in fresh[:10]] + [""]
         if parts:
