@@ -162,7 +162,9 @@ rm -rf "$R/oakland.prev" "$R/_checks/oakland.prev"
 [ -d "$R/_checks/oakland" ] && mv "$R/_checks/oakland" "$R/_checks/oakland.prev"
 python3 -I -c "import sys; sys.path.insert(0, sys.argv[1]); from influence.stage_cities import main; main(sys.argv[2:])" \
   "$REPO" fetch "$R" --only oak
-NEW_N=$(ls "$R"/oakland/*.csv 2>/dev/null | wc -l); OLD_N=$(ls "$R"/oakland.prev/*.csv 2>/dev/null | wc -l)
+# (counted without ls: under pipefail an ls that finds nothing would stop the whole refresh here)
+NEW_N=$(find "$R/oakland" -maxdepth 1 -name '*.csv' 2>/dev/null | wc -l || true)
+OLD_N=$(find "$R/oakland.prev" -maxdepth 1 -name '*.csv' 2>/dev/null | wc -l || true)
 if [ "$NEW_N" -lt "$OLD_N" ] || [ "$NEW_N" = 0 ]; then
   echo "Oakland download got $NEW_N of $OLD_N files: keeping the previous files"
   rm -rf "$R/oakland"; mv "$R/oakland.prev" "$R/oakland"

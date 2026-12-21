@@ -263,6 +263,20 @@ def _safe(s):
     return re.sub(r"[^A-Za-z0-9_.-]+", "_", s)[:120]
 
 
+def _bulk_value(v, kind):
+    """A value from Socrata's row API as the bulk export writes it: dates and times as m/d/Y (with a 12-hour time
+    when there is one); everything else as given."""
+    m = re.fullmatch(r"(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d):(\d\d)(?:\.\d+)?", v) \
+        if kind in ("calendar_date", "date", "floating_timestamp") else None
+    if not m:
+        return v
+    y, mo, d, hh, mi, ss = m.groups()
+    if (hh, mi, ss) == ("00", "00", "00"):
+        return f"{mo}/{d}/{y}"
+    h = int(hh)
+    return f"{mo}/{d}/{y} {(h - 1) % 12 + 1:02d}:{mi}:{ss} {'AM' if h < 12 else 'PM'}"
+
+
 def _cell(v):
     if v is None:
         return ""
@@ -919,8 +933,45 @@ def fetch(raw, only=None, years=range(2014, datetime.date.today().year + 1), net
     def socrata(dom, sets, d):
         for ds, label in sets.items():
             if re.fullmatch(r"[a-z0-9]{4}-[a-z0-9]{4}", ds):
-                get(f"https://{dom}/api/views/{ds}/rows.csv?accessType=DOWNLOAD",
-                    os.path.join(d, f"socrata_{ds}_{_safe(label)[:60]}.csv"))
+                dest = os.path.join(d, f"socrata_{ds}_{_safe(label)[:60]}.csv")
+                if not get(f"https://{dom}/api/views/{ds}/rows.csv?accessType=DOWNLOAD", dest):
+                    soda_rows(dom, ds, dest)
+
+    def soda_rows(dom, ds, dest, page=50000):
+        """The same table through Socrata's row API (/resource/<id>.csv), for portals that retired the bulk export
+        (Oakland's answers 410 Gone since December 2026). Writes the bulk export's layout so staging reads it the
+        same way: display names as headers, in column order, and dates as m/d/Y."""
+        import io
+        import urllib.parse
+        ua = {"User-Agent": "Mozilla/5.0 (compatible; research data client)"}
+
+        def open_url(url):
+            time.sleep(pause)
+            return urllib.request.urlopen(urllib.request.Request(url, headers=ua), timeout=600)
+
+        try:
+            with open_url(f"https://{dom}/api/views/{ds}.json") as r:
+                cols = [c for c in json.load(r)["columns"] if not c["fieldName"].startswith(":")]
+            cols.sort(key=lambda c: c.get("position", 0))
+            n = 0
+            with open(dest + ".part", "w", newline="", encoding="utf-8") as f:
+                w = csv.writer(f)
+                w.writerow([c["name"] for c in cols])
+                while True:
+                    q = urllib.parse.urlencode({"$limit": page, "$offset": n, "$order": ":id"})
+                    with open_url(f"https://{dom}/resource/{ds}.csv?{q}") as r:
+                        rows = list(csv.DictReader(io.TextIOWrapper(r, encoding="utf-8", newline="")))
+                    for row in rows:
+                        w.writerow([_bulk_value(row.get(c["fieldName"]) or "", c.get("dataTypeName")) for c in cols])
+                    n += len(rows)
+                    if len(rows) < page:
+                        break
+            os.replace(dest + ".part", dest)
+            log(f"  https://{dom}/resource/{ds}.csv -> {dest} ({n:,} rows)")
+        except Exception as e:
+            log(f"  https://{dom}/resource/{ds}.csv: {e}")
+            if os.path.exists(dest + ".part"):
+                os.remove(dest + ".part")
 
     for code, (folder, name, level, tag) in JURISDICTIONS.items():
         if only and code not in only:

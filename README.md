@@ -240,6 +240,10 @@ Orange, Santa Clara and San Diego counties) answers scripts with a Cloudflare ch
 no bulk data; San Diego city filings after April 2021 are in eFile-SD with no bulk export; OakData has no
 Oakland filings for March-December 2025. Federal fiscal 2026 grants are incomplete at USAspending.
 
+OakData's bulk CSV export (`/api/views/<id>/rows.csv`) answers 410 Gone since December 2026. `stage_cities.fetch` then
+pages through the row API (`/resource/<id>.csv`) and writes the same layout: display-name headers in column order and
+m/d/Y dates. On Dec 21 2026 that gave the same rows as the Dec 15 bulk files, plus the new ones.
+
 ### Staying current (Dec 11)
 
 One script fetches the newest filings, restages them, rebuilds the graph and prepares the explorer files:
