@@ -4,7 +4,8 @@
 
 Writes NEW_OUT/whatsnew.md (Markdown) and prints where it went. Entity ids differ from build to build, so ties are
 matched on each end's kind and normalized name, filer id or exact name, so a name that a fix re-keyed or merged keeps
-its history ('firm' and 'org' count as one kind). A tie counts as new money when its total grew by $1,000 or more,
+its history (groups, companies, lobbying firms and committees count as one kind: a filer id whose newest name
+matches a group's name merges the two in one build and not the next, so names trade kinds from week to week). A tie counts as new money when its total grew by $1,000 or more,
 its latest date is within --days of the older build's CAL-ACCESS export date, and, when its records carry filing
 ids, its records dated within those days in filings the older build did not have add up to $1,000 or more (older
 money that only moved to another spelling or name, or that a rebuild counted differently, would otherwise look new). OLD_OUT and NEW_OUT are export folders: with both, the headline rows of the newer
@@ -21,6 +22,8 @@ import sqlite3
 import sys
 from datetime import date, timedelta
 
+from .normalize import org_key
+
 MONEY = {"gave": "Contributions", "ie_support": "Outside spending to support", "ie_oppose": "Outside spending to oppose",
          "behested": "Behested payments", "hired": "Lobbying fees", "gift": "Gifts to officials",
          "fed_gave": "Federal and national contributions", "honored": "Federal lobbyists' payments honoring members of Congress",
@@ -36,25 +39,38 @@ def keep(*texts):
     return not any(LEAVE_OUT.search(t or "") for t in texts)
 
 
-def kinds(k):
-    """SQL for the kinds a name of kind k may have in the other build: 'firm' and 'org' are matched as one."""
-    return f"{k}, CASE {k} WHEN 'firm' THEN 'org' WHEN 'org' THEN 'firm' ELSE {k} END"
+def kind_group(k):
+    """SQL for a name's kind with groups, companies, lobbying firms and committees as one: a committee's filer id
+    whose newest name matches a group's merges the two in one build and not in the next (Sutter Health, AFSCME and
+    Molina Healthcare traded places between 'org' and 'committee' from Dec 20 to Dec 21, 2026)."""
+    return f"CASE WHEN {k} IN ('org', 'firm', 'committee') THEN 'org' ELSE {k} END"
 
 
 def match_old(con):
     """TEMP table match_old(new_id, old_id): each name in this build and the names it was in the older build, by
-    kind and normalized name, kind and filer id (ext_id), or kind and exact name (two older names merged into one)."""
+    kind and normalized name, kind and filer id (ext_id), or kind and name keyed as the graph keys groups (two older
+    names merged into one, or one older name split in two); kinds as kind_group groups them."""
     con.execute("DROP TABLE IF EXISTS temp.match_old")
+    # names compared as the graph keys groups (org_key: no case, punctuation or Inc/LLC), people and the rest without
+    # case: a committee's norm is its filer id, so 'NEXTERA ENERGY RESOURCES' (a committee in one build) and
+    # 'NextEra Energy Resources, LLC' (a group in the next) meet only here
+    con.create_function("org_key", 1, lambda s: org_key(s or ""), deterministic=True)
+    key = f"CASE WHEN kind IN ('org', 'firm', 'committee') THEN org_key(name) ELSE upper(name) END"
+    for side, schema in (("old_names", "o"), ("new_names", "main")):
+        con.execute(f"DROP TABLE IF EXISTS temp.{side}")
+        con.execute(f"""CREATE TEMP TABLE {side} AS SELECT id, {kind_group('kind')} AS g, {key} AS un
+                        FROM {schema}.entities WHERE coalesce(name, '') != ''""")
+        con.execute(f"DELETE FROM temp.{side} WHERE coalesce(un, '') = ''")
+        con.execute(f"CREATE INDEX temp.ix_{side} ON {side}(un, g)")
     con.execute(f"""CREATE TEMP TABLE match_old AS
         SELECT e.id AS new_id, os.id AS old_id FROM main.entities e
-          JOIN o.entities os ON os.kind IN ({kinds('e.kind')}) AND os.norm = e.norm
+          JOIN o.entities os ON os.norm = e.norm AND {kind_group('os.kind')} = {kind_group('e.kind')}
         UNION
         SELECT e.id, os.id FROM main.entities e
-          JOIN o.entities os ON os.ext_id = e.ext_id AND os.kind IN ({kinds('e.kind')})
+          JOIN o.entities os ON os.ext_id = e.ext_id AND {kind_group('os.kind')} = {kind_group('e.kind')}
         WHERE coalesce(e.ext_id, '') != ''
         UNION
-        SELECT e.id, os.id FROM main.entities e
-          JOIN o.entities os ON os.name = e.name AND os.kind IN ({kinds('e.kind')})""")
+        SELECT nn.id, n.id FROM new_names nn JOIN old_names n ON n.un = nn.un AND n.g = nn.g""")
     con.execute("CREATE INDEX temp.ix_match_old ON match_old(new_id)")
 
 
