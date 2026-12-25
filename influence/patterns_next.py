@@ -19,7 +19,7 @@ from .patterns import row_ids
 from .patterns_awards import nice
 from .patterns_nonprofits import LEAVE_OUT, Book, chunks, log, usd
 
-short = lambda s: s if len(s) <= 110 else s[:110].rsplit(" ", 1)[0].rstrip(" :;,") + "..."
+short = lambda s: s.rstrip(". ") if len(s) <= 110 else s[:110].rsplit(" ", 1)[0].rstrip(" :;,.") + ".."      # the sentence adds a dot
 plural = lambda n, w: f"{n:,} {w}" + ("" if n == 1 else "s")
 
 
@@ -119,7 +119,7 @@ def main(argv=None):
         now = any("active" in (note or "") for _, note, _ in fs)
         t = (f"{nm(firm)} {'is' if now else 'was'} registered as a foreign agent, for {plural(len({w for w, _, _ in fs}), 'client')} over the years ({abroad[:150]}"
              + (f"; {', '.join(lands[:4])}" if lands else "") + f") and was paid {usd(total)} to lobby for {plural(len(home), 'client')} "
-             f"in this map, led by {', '.join(nm(c) for c, _ in home[:3])}.")
+             f"in this map, led by {', '.join(nm(c) for c, _ in home[:3]).rstrip('.')}.")
         b.put(R.get(firm), total, None, t, fs[0][2], R.get(home[0][0]))
         if R.get(firm) is not None:
             b.top.append([R[firm], round(total), t])

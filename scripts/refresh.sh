@@ -406,6 +406,7 @@ tail -1 "$OUT/audit.txt" || true
 if [ -s "$D/graph_prev.db" ]; then
   python3 -m influence.whatsnew "$D/graph_prev.db" "$D/graph.db" "$OUT" $([ -d "$OUT.prev" ] && echo "$OUT.prev")
 fi
+if command -v node > /dev/null; then python3 -m pytest -q tests/test_pages.py || { echo "PAGE_FAIL: a page script does not parse"; exit 1; }; fi
 cp web/explorer.html "$OUT/index.html"
 cp web/flow.js web/names.js web/brotli.js web/leads.html "$OUT/"
 bash scripts/to_b64.sh "$OUT" "$OUT/pub"
