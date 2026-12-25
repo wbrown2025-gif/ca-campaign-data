@@ -332,6 +332,7 @@ def main(argv=None):
     p.add_argument("--federal2", help="federal2.duckdb from influence.stage_federal2 (out-of-state donors, money between federal committees)")
     p.add_argument("--public", help="public.duckdb from influence.stage_public (city payments, bonds, appointments, charity "
                                     "registry, San Francisco contractor filings, federal committee spending)")
+    p.add_argument("--next", help="folder of the stages influence.load_next reads (health, contractors, counties, credits, pensions, utilities)")
     p.add_argument("--as-of", help="date of the CAL-ACCESS export, recorded in meta")
     a = p.parse_args(argv)
     src = open_source(a.nightly)
@@ -419,6 +420,9 @@ def main(argv=None):
         from .load_more import load_cities2
         load_cities2(g, a.cities2)
         meta["cities2"] = "yes"
+    if a.next:      # after fiscal and the city files: public bodies join the nodes they already have
+        from .load_next import load_next
+        meta["next"] = ",".join(load_next(g, a.next))
     if a.gaps:
         from .load_more import load_gaps
         load_gaps(g, a.gaps)
@@ -445,6 +449,9 @@ def main(argv=None):
         join_all(g, a.nonprofits)
         from .ties import load_ties
         load_ties(g, a.stage)
+        if a.next:
+            from .load_next import link_owners
+            link_owners(g)
         meta["ties"] = "yes"
     if a.fppc:      # after merge_people: respondents are matched to candidates and officials by full name
         from .load_fppc import load_fppc

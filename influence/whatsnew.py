@@ -29,8 +29,10 @@ MONEY = {"gave": "Contributions", "ie_support": "Outside spending to support", "
          "fed_gave": "Federal and national contributions", "honored": "Federal lobbyists' payments honoring members of Congress",
          "paid_527": "Nonprofits' payments to political organizations (IRS 990 Schedule C)"}
 PUBLIC = {"state_paid": "State payments to vendors", "awarded": "State and federal awards",
-          "earmarked": "State budget earmarks", "fined": "FPPC fines", "city_paid": "City payments (Los Angeles, San Francisco, San Diego)",
-          "bond_work": "Fees on public bonds", "loaned": "Campaign loans", "contracted": "Contracts without bidding"}
+          "earmarked": "State budget earmarks", "fined": "FPPC fines", "city_paid": "City and county payments (Los Angeles, San Francisco, San Diego, San Mateo County)",
+          "bond_work": "Fees on public bonds", "loaned": "Campaign loans", "contracted": "Contracts (the most each allows, not payments)",
+          "credited": "State tax credits", "housing_credit": "Federal housing credits, per year", "taken_back": "Credits taken back",
+          "fund_fees": "CalPERS fund fees", "utility_paid": "Utility payments (CPUC reports)"}
 MIN_DELTA = 1000
 LEAVE_OUT = re.compile(r"calchamber|\bchambers?\b(?!\s+for\s)|chamber ?pac|calasian|sacasian|bollinger", re.I)
 DISCLOSE = re.compile(r"\banthropic\b", re.I)

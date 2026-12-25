@@ -31,16 +31,19 @@ TYPES = ["gave", "paid", "hired", "employs", "lobbied", "behested", "requested",
          "officer", "awarded", "holds", "income", "position", "slate_support", "slate_oppose",
          "earmarked", "fined", "revoked", "honored", "paid_527", "insider_deal",
          "city_paid", "bond_work", "appointed", "serves", "raised_for", "registry", "subcontract", "family",
-         "loaned", "passed_on", "contracted", "public_match", "leases", "staff_of", "same_person", "staff_gave"]
+         "loaned", "passed_on", "contracted", "public_match", "leases", "staff_of", "same_person", "staff_gave",
+         "owns", "facility_role", "credited", "housing_credit", "taken_back", "fund_fees", "utility_paid"]
 NOTE_TYPES = ("paid", "hired", "employs", "behested", "requested", "behest_payer", "gift", "grant",
               "supported", "opposed", "related", "ie_support", "ie_oppose", "lobbied",
               "fed_gave", "sponsors", "state_paid", "officer", "awarded", "holds", "income", "position",
               "slate_support", "slate_oppose", "earmarked", "fined", "revoked", "honored", "paid_527", "insider_deal",
               "city_paid", "bond_work", "appointed", "serves", "raised_for", "registry", "subcontract", "family",
-              "loaned", "passed_on", "contracted", "public_match", "leases", "staff_of", "same_person", "staff_gave")
+              "loaned", "passed_on", "contracted", "public_match", "leases", "staff_of", "same_person", "staff_gave",
+              "owns", "facility_role", "credited", "housing_credit", "taken_back", "fund_fees", "utility_paid")
 CAT_TYPES = ("paid", "state_paid", "fed_gave", "hired", "lobbied", "awarded",
              "holds", "income", "position", "honored", "bond_work", "appointed", "raised_for", "registry",
-             "loaned", "passed_on", "contracted", "same_person")   # rows also carry the category
+             "loaned", "passed_on", "contracted", "same_person",
+             "owns", "facility_role", "credited", "housing_credit", "taken_back", "fund_fees", "utility_paid")   # rows also carry the category
 SPEND = {"paid": ("so", "si"), "state_paid": ("go", "gi")}         # totals by category, out and in
 BILL_NAME = re.compile(r"^([A-Z0-9]+?)\s+(\d+)\s+\((\d{4})-")
 
@@ -51,8 +54,8 @@ RANK_SQL = """
   create table rank as
   with s as (
     select id, sum(cast(round(coalesce(total,0)*100) as BIGINT)) cents, count(*) deg from (
-      select src id, case when type in ('contracted', 'passed_on') then 0 else total end total from links union all
-      select dst id, case when type in ('contracted', 'passed_on') then 0 else total end from links) group by id)
+      select src id, case when type in ('contracted', 'passed_on', 'taken_back') then 0 else total end total from links union all
+      select dst id, case when type in ('contracted', 'passed_on', 'taken_back') then 0 else total end from links) group by id)
   select s.id, row_number() over (order by cents + 50000*deg desc, s.id) - 1 r
   from s join ents using (id)"""
 

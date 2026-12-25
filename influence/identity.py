@@ -210,7 +210,8 @@ def join_people(g, deg, log):
 # A tie of one of these types between two names says they are two parties (a PAC that gave to its namesake), and
 # joining them would drop the money as a payment to itself.
 APART = ("gave", "fed_gave", "paid", "hired", "grant", "behested", "ie_support", "ie_oppose", "insider_deal", "sponsors",
-         "related", "loaned", "passed_on", "contracted", "paid_527", "city_paid", "subcontract", "raised_for")
+         "related", "loaned", "passed_on", "contracted", "paid_527", "city_paid", "subcontract", "raised_for",
+         "owns", "facility_role", "utility_paid", "fund_fees")
 
 
 def tied_apart(g, ids):

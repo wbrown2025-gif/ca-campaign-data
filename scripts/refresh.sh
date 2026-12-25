@@ -68,7 +68,8 @@ SLOW="fec.duckdb lda.duckdb lda/raw irs527/irs527.duckdb fiscal/fiscal.duckdb gr
       usaspending/usaspending.duckdb f700/f700.duckdb f700/raw nonprofits_full.json
       fec/cn20 fec/cn22 fec/cn24 fec/cn26 fec/cn28 fec/cm20 fec/cm22 fec/cm24 fec/cm26 fec/cm28 ld203/raw ld203/ld203.duckdb fppc/raw fppc/fppc.duckdb
       revoked/revoked.duckdb cities/raw/san_diego positions.duckdb public/public.duckdb
-      more/cities2.duckdb more/state.duckdb more/federal2.duckdb"
+      more/cities2.duckdb more/state.duckdb more/federal2.duckdb
+      next/health.duckdb next/contractors.duckdb next/counties.duckdb next/credits.duckdb next/pensions.duckdb next/utilities.duckdb"
 
 step "start (monthly=$MONTHLY, rebuild=$REBUILD)"
 if [ -n "$RESTORE" ] && [ ! -s "$D/fec.duckdb" ]; then
@@ -317,6 +318,17 @@ EOF
   swap "$D/fppc/fppc.new.duckdb" "$D/fppc/fppc.duckdb"
 fi
 
+if [ "$MONTHLY" = 1 ]; then
+  step "tax credits, pensions, utilities, health owners, more local money"
+  mkdir -p "$D/next/raw"
+  for x in health contractors counties credits pensions utilities; do
+    python3 -m "influence.stage_$x" fetch "$D/next/raw/$x" || { echo "$x: fetch failed, keeping the last stage"; continue; }
+    rm -f "$D/next/$x.new.duckdb"
+    python3 -m "influence.stage_$x" stage "$D/next/raw/$x" "$D/next/$x.new.duckdb" \
+      && swapdb "$D/next/$x.new.duckdb" "$D/next/$x.duckdb" || echo "$x: stage failed, keeping the last one"
+  done
+fi
+
 fi      # ---- end of downloads and staging
 
 # sources added in December 2026 load when they have been staged (a monthly run stages them)
@@ -327,6 +339,8 @@ for x in "--earmarks earmarks/earmarks.duckdb" "--revoked revoked/revoked.duckdb
   set -- $x
   if [ -s "$D/$2" ]; then EXTRA+=("$1" "$D/$2"); else echo "no $D/$2 yet: building without it"; fi
 done
+
+[ -d "$D/next" ] && EXTRA+=(--next "$D/next") || echo "no $D/next yet: building without it"
 
 # ---- rebuild: graph -> industry tags -> swap -> export -> pattern finders -> patterns -> topics -> pages
 step "graph"
@@ -379,6 +393,7 @@ run sl python3 -m influence.patterns_slate "$D/graph.db" "$OUT" "$D/slate.duckdb
 [ -s "$D/nonprofits_full.json" ] && run np python3 -m influence.patterns_nonprofits "$D/graph.db" "$OUT" \
   "$D/nonprofits_full.json"
 [ -s "$D/public/public.duckdb" ] && run pm python3 -m influence.patterns_public "$D/graph.db" "$OUT" "$D/public/public.duckdb"
+[ -d "$D/next" ] && run nx python3 -m influence.patterns_next "$D/graph.db" "$OUT"
 wait
 step "patterns and topics"
 python3 -m influence.patterns "$D/graph.db" "$D/stage.duckdb" "$OUT"
