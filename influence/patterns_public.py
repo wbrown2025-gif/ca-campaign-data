@@ -38,6 +38,7 @@ GENERIC = {"CITY", "COUNTY", "TOWN", "OF", "THE", "AND", "UNIFIED", "SCHOOL", "D
            "SERVICES", "HOUSING", "RECREATION", "PARK", "MUNICIPAL", "IMPROVEMENT", "CORPORATION", "SUCCESSOR", "REDEVELOPMENT", "STATE"}
 CANDIDATE = re.compile(r"\bFOR (\w+ ){0,4}(ASSEMBLY|SENATE|MAYOR|COUNCIL|BOARD|SUPERVISOR|SHERIFF|GOVERNOR|CONGRESS|JUDGE|TRUSTEE|TREASURER|"
                        r"CONTROLLER|ATTORNEY|ASSESSOR|CLERK|SUPERINTENDENT|INSURANCE|SECRETARY|BOE|DA)\b|\bOFFICEHOLDER\b|\bLEGAL DEFENSE\b", re.I)
+PARTY_SEAT = re.compile(r"\bCENTRAL COMMITTEE\b|\bD?CCC\b", re.I)      # a party office, not a city one
 MEASURE = re.compile(r"\b(YES|MEASURE|BONDS?|SCHOOLS?|COLLEGES?|STUDENTS|KIDS|CHILDREN|CLASSROOMS?|CITIZENS|FRIENDS|COMMITTEE|SAFE|SUPPORT\w*|"
                      r"COMMUNITY|EDUCATION)\b", re.I)
 
@@ -86,7 +87,7 @@ def main(argv=None):
     seen = set()
     for donor, cm, amt, dt, fid in gifts(city_cmtes["sf"], roles, "2018-06-01"):
         for firm, fd, f126, role in roles[donor]:
-            if not fd or not -180 <= (day(dt) - day(fd)).days <= 365 or (donor, cm, amt, dt) in seen:
+            if not fd or PARTY_SEAT.search(nm(cm)) or not -180 <= (day(dt) - day(fd)).days <= 365 or (donor, cm, amt, dt) in seen:
                 continue
             seen.add((donor, cm, amt, dt))
             info = filing.get(f126) or (None, None, None, None, None)
