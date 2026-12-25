@@ -56,6 +56,10 @@ LA_NAME = {"PENSION": "FIRE AND POLICE PENSIONS", "COUNCIL": "CITY COUNCIL", "CO
 ACCOUNT = re.compile(r"^(SINGLE PAYMENT|VARIOUS|MISC|PAYROLL|CITY TREASURER|ONE TIME|IPA REV|CONFIDENTIAL|DEPOSITORY TRUST)|"
                      r"\b(REV FUND|STATE TAX|SCPPA|CITY COLLEGE OF|PUBL AUTH|TRANSPRTN AUTH|TRANSPORTATION AUTH|POWER AUTH|"
                      r"PUBLIC PWR AUTH|RETIREMENT SYSTEM|WTR DIST|STATE OF CALIF|DEPARTMENT OF|SCHOOL DISTRICT)\b")
+# private vendors whose names read like a government's ("FIVE KEYS SCHOOLS AND PROGRAMS")
+PRIVATE = re.compile(r"\b(INC|INCORPORATED|CORP|CORPORATION|LLC|LLP|LP|FOUNDATION|FIVE KEYS|CONSERVATION CORPS|SKANSKA|WAXIE|"
+                     r"JOINT VENTURE|JV|CONSTRUCTORS|ASSOCIATES|"
+                     r"BENEFITS? DIST\w*|BUSINESS IMPROV\w*|YERBA BUENA GARDENS|PIPE AND FOUNDRY|LATINO COMMISSION|MAINTENANCE EQUIPMENT)\b")
 BANK = re.compile(r"\b(BANK|TRUST COMPANY|TRUST CO|NATIONAL ASSOCIATION|NTSA|MELLON)\b")
 FILLER = {"DEPARTMENT", "DEPT", "OF", "OFFICE", "THE", "AND", "CITY", "LOS", "ANGELES", "FOR"}
 
@@ -112,17 +116,18 @@ class Depts:
 
 def load_city_pay(g, con, depts, tables, known_min=10_000, new_min=250_000):
     strip = lambda v: re.sub(r"\s+(C/O|/C\b|DBA).*$", "", v).strip(" ,")
-    total = defaultdict(float)
+    total, group = defaultdict(float), defaultdict(float)
     for city, v, t in con.execute("SELECT city, vendor, sum(amt) FROM city_pay GROUP BY 1, 2").fetchall():
         total[strip(v)] += max(t, 0)
+        group[org_key(strip(v))] += max(t, 0)     # the floor is for the vendor, however its name is spelled
     keep = set()
     for v, t in total.items():
         k = org_key(v)
         up = clean(v)
-        if len(k) < 3 or GOV.search(v.upper()) or ACCOUNT.search(up):
+        if len(k) < 3 or (GOV.search(v.upper()) and not PRIVATE.search(up)) or ACCOUNT.search(up):
             continue
         known = ("org", k) in g.ids or k in g.org_alias
-        if t >= (known_min if known else new_min):
+        if t > 0 and group[k] >= (known_min if known else new_min):
             keep.add(v)
     sole = {}
     if "sf_contracts" in tables:
@@ -375,7 +380,11 @@ def load_sf(g, con, depts, tables):
             if blank.match(f"{first or ''}{last or ''}") or blank.match(ent or ""):
                 continue
             if role in ("Subcontractor", "Shareholder") and ent and not last and org_key(ent) != org_key(firm):
-                g.edge(f, g.org(ent, None, None, F126), "subcontract" if role == "Subcontractor" else "family", None, dt,
+                if re.match(r"parent compan", ent, re.I):
+                    continue
+                e = g.org(ent, None, None, F126)
+                a, b = (f, e) if role == "Subcontractor" else (e, f)      # an owner heads the family
+                g.edge(a, b, "subcontract" if role == "Subcontractor" else "family", None, dt,
                        None, (f"on a contract approved by {office}: {what or ''}"[:120] if role == "Subcontractor" else "shareholder of 10% or more"),
                        F126, f"sf126:{fil}")
                 s += 1

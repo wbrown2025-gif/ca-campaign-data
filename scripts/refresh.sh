@@ -13,8 +13,9 @@
 # workups for every nonprofit in the graph, the IRS list of automatic revocations of tax exemption, federal
 # lobbyists' LD-203 payments honoring California's members of Congress, and FPPC fines (every search page again,
 # about 20 minutes; documents of new cases only), the Attorney General's charity registry and fundraiser reports, IRS
-# e-Postcards and FEC committee spending.
-# By hand, a few times a year (see README): FEC (scripts/fec_indiv.sh streams 10-20 GB a cycle), USAspending (its
+# e-Postcards and FEC committee spending, San Diego purchase orders, San Francisco Form 700s and contract approvals, Los
+# Angeles awards, and state contracts approved without bidding.
+# By hand, a few times a year (see README): FEC (scripts/fec_indiv.sh and influence.stage_federal2 stream 10-20 GB a cycle), USAspending (its
 # cache keeps every response, so move USA_RAW/cache aside before refetching), Form 700 (portal exports need a person),
 # San Diego city (its open data stops in 2021).
 #
@@ -56,10 +57,14 @@ get() { curl -fsSL --retry 4 --retry-delay 20 --max-time 3600 -A "Mozilla/5.0 (c
           -o "$2.part" "$1" && mv "$2.part" "$2"; }
 # move NEW over OLD once NEW exists (each stage step writes a .new file first)
 swap() { [ -s "$1" ] && mv "$1" "$2"; }
+# the same for a stage built from several downloads: keep the old one when the new one lost a table (a restored machine
+# has the stage but not every raw file behind it)
+swapdb() { python3 scripts/stage_complete.py "$1" "$2" && mv "$1" "$2"; }
 SLOW="fec.duckdb lda.duckdb lda/raw irs527/irs527.duckdb fiscal/fiscal.duckdb grants/grants.duckdb
       usaspending/usaspending.duckdb f700/f700.duckdb f700/raw nonprofits_full.json
       fec/cn20 fec/cn22 fec/cn24 fec/cn26 fec/cn28 fec/cm20 fec/cm22 fec/cm24 fec/cm26 fec/cm28 ld203/raw ld203/ld203.duckdb fppc/raw fppc/fppc.duckdb
-      revoked/revoked.duckdb cities/raw/san_diego positions.duckdb public/public.duckdb"
+      revoked/revoked.duckdb cities/raw/san_diego positions.duckdb public/public.duckdb
+      more/cities2.duckdb more/state.duckdb more/federal2.duckdb"
 
 step "start (monthly=$MONTHLY, rebuild=$REBUILD)"
 if [ -n "$RESTORE" ] && [ ! -s "$D/fec.duckdb" ]; then
@@ -191,13 +196,36 @@ if [ "$MONTHLY" = 1 ] || [ ! -s "$D/public/raw/epostcard.zip" ]; then WHAT=$WHAT
 python3 -m influence.stage_public fetch "$D/public/raw" --only "$WHAT" || echo "some public files did not download: the older ones stay"
 rm -f "$D/public/public.new.duckdb"
 if python3 -m influence.stage_public stage "$D/public/raw" "$D/public/public.new.duckdb" --fec-dir "$D/fec"; then
-  swap "$D/public/public.new.duckdb" "$D/public/public.duckdb"
+  swapdb "$D/public/public.new.duckdb" "$D/public/public.duckdb" || true
 else
   echo "staging the public files failed: keeping the last good stage"
 fi
 
+step "loans, payments to influence the state, sub-vendors"
+mkdir -p "$D/more"
+rm -f "$D/more/gaps.new.duckdb"
+if python3 -m influence.stage_gaps stage "$CLEAN" "$D/more/gaps.new.duckdb" --stage "$D/stage.duckdb"; then
+  swap "$D/more/gaps.new.duckdb" "$D/more/gaps.duckdb"
+else
+  echo "staging the loans failed: keeping the last good stage"
+fi
+
 # ---- monthly sources
 if [ "$MONTHLY" = 1 ]; then
+  step "San Diego orders, San Francisco Form 700s and approvals, Los Angeles awards; no-bid state contracts"
+  mkdir -p "$D/more/cities2_raw" "$D/more/state_raw"
+  python3 -m influence.stage_cities2 fetch "$D/more/cities2_raw" || echo "some city files did not download: the older ones stay"
+  rm -f "$D/more/cities2.new.duckdb"
+  if python3 -m influence.stage_cities2 stage "$D/more/cities2_raw" "$D/more/cities2.new.duckdb"; then
+    swapdb "$D/more/cities2.new.duckdb" "$D/more/cities2.duckdb" || true
+  fi
+  python3 -m influence.stage_state fetch "$D/more/state_raw" --only nobid,outreach \
+    || echo "the state contract files did not download: the older ones stay"
+  rm -f "$D/more/state.new.duckdb"
+  if python3 -m influence.stage_state stage "$D/more/state_raw" "$D/more/state.new.duckdb"; then
+    swapdb "$D/more/state.new.duckdb" "$D/more/state.duckdb" || true
+  fi
+
   step "IRS 527 political organizations"
   mkdir -p "$D/irs527"
   get https://forms.irs.gov/app/pod/dataDownload/fullData "$D/irs527/PolOrgsFullData.zip"
@@ -290,7 +318,8 @@ fi      # ---- end of downloads and staging
 # sources added in December 2026 load when they have been staged (a monthly run stages them)
 EXTRA=()
 for x in "--earmarks earmarks/earmarks.duckdb" "--revoked revoked/revoked.duckdb" "--ld203 ld203/ld203.duckdb" \
-         "--fppc fppc/fppc.duckdb" "--public public/public.duckdb"; do
+         "--fppc fppc/fppc.duckdb" "--public public/public.duckdb" \
+         "--gaps more/gaps.duckdb" "--cities2 more/cities2.duckdb" "--state2 more/state.duckdb" "--federal2 more/federal2.duckdb"; do
   set -- $x
   if [ -s "$D/$2" ]; then EXTRA+=("$1" "$D/$2"); else echo "no $D/$2 yet: building without it"; fi
 done

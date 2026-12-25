@@ -326,6 +326,10 @@ def main(argv=None):
     p.add_argument("--revoked", help="revoked.duckdb from influence.stage_revoked (IRS automatic revocations)")
     p.add_argument("--ld203", help="ld203.duckdb from influence.stage_ld203 (lobbyists' payments honoring members of Congress)")
     p.add_argument("--fppc", help="fppc.duckdb from influence.stage_fppc (FPPC enforcement fines)")
+    p.add_argument("--gaps", help="gaps.duckdb from influence.stage_gaps (loans, payments to influence, sub-vendors)")
+    p.add_argument("--cities2", help="cities2.duckdb from influence.stage_cities2 (San Diego orders, SF Form 700s and approvals, LA awards)")
+    p.add_argument("--state2", help="state.duckdb from influence.stage_state (state contracts approved without bidding)")
+    p.add_argument("--federal2", help="federal2.duckdb from influence.stage_federal2 (out-of-state donors, money between federal committees)")
     p.add_argument("--public", help="public.duckdb from influence.stage_public (city payments, bonds, appointments, charity "
                                     "registry, San Francisco contractor filings, federal committee spending)")
     p.add_argument("--as-of", help="date of the CAL-ACCESS export, recorded in meta")
@@ -338,7 +342,7 @@ def main(argv=None):
     load_campaigns(g, src, money=not a.stage)
     if a.stage:
         from .load_calaccess import load_calaccess
-        load_calaccess(g, a.stage)
+        load_calaccess(g, a.stage, gaps=a.gaps)
         meta["calaccess_staged"] = "yes"
     if a.behested:
         from .load_extra import load_behested
@@ -352,7 +356,7 @@ def main(argv=None):
         load_positions(g, a.positions)
     if a.fec:
         from .load_fec import load_fec
-        load_fec(g, a.fec)
+        load_fec(g, a.fec, more=a.federal2)
         meta["fec"] = "yes"
     if a.lda:
         from .load_lda import load_lda
@@ -407,6 +411,18 @@ def main(argv=None):
         from .load_public import load_public
         load_public(g, a.public)
         meta["public"] = "yes"
+    if a.state2:    # after fiscal: departments join their agency nodes
+        from .load_more import load_state
+        load_state(g, a.state2)
+        meta["state2"] = "yes"
+    if a.cities2:   # after the city checkbooks and Form 126 filings it fills in
+        from .load_more import load_cities2
+        load_cities2(g, a.cities2)
+        meta["cities2"] = "yes"
+    if a.gaps:
+        from .load_more import load_gaps
+        load_gaps(g, a.gaps)
+        meta["gaps"] = "yes"
     if a.nonprofits:
         # after every source that adds organizations (state vendors, grantees, federal recipients, 527 groups...), so
         # each group matched to an IRS return gets its officers, grants and schedules; before the revocations, which
@@ -427,6 +443,9 @@ def main(argv=None):
     if a.stage:     # after every loader that adds names, before the fines, which are matched by full name
         from .identity import join_all
         join_all(g, a.nonprofits)
+        from .ties import load_ties
+        load_ties(g, a.stage)
+        meta["ties"] = "yes"
     if a.fppc:      # after merge_people: respondents are matched to candidates and officials by full name
         from .load_fppc import load_fppc
         load_fppc(g, a.fppc)

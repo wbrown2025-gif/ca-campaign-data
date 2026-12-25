@@ -30,14 +30,17 @@ TYPES = ["gave", "paid", "hired", "employs", "lobbied", "behested", "requested",
          # newer sources; the explorer reads labels by name from manifest.types, so new types go at the end
          "officer", "awarded", "holds", "income", "position", "slate_support", "slate_oppose",
          "earmarked", "fined", "revoked", "honored", "paid_527", "insider_deal",
-         "city_paid", "bond_work", "appointed", "serves", "raised_for", "registry", "subcontract", "family"]
+         "city_paid", "bond_work", "appointed", "serves", "raised_for", "registry", "subcontract", "family",
+         "loaned", "passed_on", "contracted", "public_match", "leases", "staff_of", "same_person", "staff_gave"]
 NOTE_TYPES = ("paid", "hired", "employs", "behested", "requested", "behest_payer", "gift", "grant",
               "supported", "opposed", "related", "ie_support", "ie_oppose", "lobbied",
               "fed_gave", "sponsors", "state_paid", "officer", "awarded", "holds", "income", "position",
               "slate_support", "slate_oppose", "earmarked", "fined", "revoked", "honored", "paid_527", "insider_deal",
-              "city_paid", "bond_work", "appointed", "serves", "raised_for", "registry", "subcontract", "family")
+              "city_paid", "bond_work", "appointed", "serves", "raised_for", "registry", "subcontract", "family",
+              "loaned", "passed_on", "contracted", "public_match", "leases", "staff_of", "same_person", "staff_gave")
 CAT_TYPES = ("paid", "state_paid", "fed_gave", "hired", "lobbied", "awarded",
-             "holds", "income", "position", "honored", "bond_work", "appointed", "raised_for", "registry")   # rows also carry the category
+             "holds", "income", "position", "honored", "bond_work", "appointed", "raised_for", "registry",
+             "loaned", "passed_on", "contracted", "same_person")   # rows also carry the category
 SPEND = {"paid": ("so", "si"), "state_paid": ("go", "gi")}         # totals by category, out and in
 BILL_NAME = re.compile(r"^([A-Z0-9]+?)\s+(\d+)\s+\((\d{4})-")
 
@@ -48,7 +51,8 @@ RANK_SQL = """
   create table rank as
   with s as (
     select id, sum(cast(round(coalesce(total,0)*100) as BIGINT)) cents, count(*) deg from (
-      select src id, total from links union all select dst id, total from links) group by id)
+      select src id, case when type in ('contracted', 'passed_on') then 0 else total end total from links union all
+      select dst id, case when type in ('contracted', 'passed_on') then 0 else total end from links) group by id)
   select s.id, row_number() over (order by cents + 50000*deg desc, s.id) - 1 r
   from s join ents using (id)"""
 
@@ -346,6 +350,7 @@ def main(argv=None):
         spend.setdefault(me, {}).setdefault(SPEND[t][di], []).append([cat or "", round(tot), cnt])
     cur = d.execute("""select me, type, dir, other, total, n, first_date, last_date, f, note, cat
                        from top order by me, type, dir, k""")
+    build = time.strftime("%Y%m%d%H%M%S")      # in the manifest and every shard: a page left open notices an update
     starts, shard, size, idx = [], [], 0, 0
     pending = {}
 
@@ -355,7 +360,7 @@ def main(argv=None):
             return
         path = os.path.join(out, "adj", f"{idx:03d}.json.gz")
         with gzip.open(path, "wt", encoding="utf-8", compresslevel=9) as f:
-            json.dump({"start": starts[-1], "e": shard}, f, separators=(",", ":"))
+            json.dump({"start": starts[-1], "b": build, "e": shard}, f, separators=(",", ":"))
         idx += 1
         shard, size = [], 0
 
@@ -425,7 +430,7 @@ def main(argv=None):
     ranks = dict(d.execute("select id, r from rank").fetchall())
     from .industries import LABELS
     manifest = {"n": n, "starts": starts, "types": TYPES, "kinds": KIND, "cap": CAP, "totals": totals, "kind_counts": kinds,
-                "built": time.strftime("%Y-%m-%d"), "meta": meta, "tags": LABELS}
+                "built": time.strftime("%Y-%m-%d"), "build": build, "meta": meta, "tags": LABELS}
     # handy entry points for the page
     for key, sql in [("bollinger_firm", "select id from entities where kind='firm' and ext_id='1415775'"),
                      ("bollinger_person", "select id from entities where kind='person' and ext_id='1342955'")]:

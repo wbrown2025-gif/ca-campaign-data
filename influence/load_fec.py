@@ -57,8 +57,15 @@ def iso(d):
     return str(d)[:10] if d else None
 
 
-def load_fec(g, path, known_min=200, new_min=5000, log=print):
+def load_fec(g, path, known_min=200, new_min=5000, log=print, more=None):
+    """more: federal2.duckdb (influence.stage_federal2), donors outside California and money between committees."""
     con = duckdb.connect(path, read_only=True)
+    gifts = "(SELECT *, 'CA' AS st FROM gifts)"
+    if more:
+        con.execute(f"ATTACH '{more}' AS m (READ_ONLY)")
+        gifts = """(SELECT name, city, entity_tp, cmte_id, total, n, first_dt, last_dt, employer, occupation, via_conduit, image_num, 'CA' AS st FROM gifts
+                    UNION ALL SELECT name, city, entity_tp, cmte_id, total, n, first_dt, last_dt, employer, occupation,
+                                     via_conduit, image_num, st FROM m.donors_in WHERE NOT in_transfers)"""
     if not hasattr(g, "officials"):
         from .load_calaccess import Officials
         g.officials = Officials()
@@ -136,7 +143,7 @@ def load_fec(g, path, known_min=200, new_min=5000, log=print):
     totals = defaultdict(float)
     keys = {}
     for name, city, et, t in con.execute(
-            "SELECT name, city, coalesce(entity_tp, 'IND'), sum(total) FROM gifts GROUP BY ALL").fetchall():
+            f"SELECT name, city, coalesce(entity_tp, 'IND'), sum(total) FROM {gifts} GROUP BY ALL").fetchall():
         if et == "IND":
             last, first = split_name(name)
             k = person_key(last, first, city)
@@ -163,21 +170,21 @@ def load_fec(g, path, known_min=200, new_min=5000, log=print):
 
     employers = defaultdict(Counter)
     n = total = 0
-    cur = con.execute("""SELECT name, city, coalesce(entity_tp, 'IND'), cmte_id, total, n, first_dt, last_dt,
-                                employer, occupation, via_conduit, image_num FROM gifts""")
+    cur = con.execute(f"""SELECT name, city, coalesce(entity_tp, 'IND'), cmte_id, total, n, first_dt, last_dt,
+                                employer, occupation, via_conduit, image_num, st FROM {gifts}""")
     while True:
         batch = cur.fetchmany(200_000)
         if not batch:
             break
-        for name, city, et, cid, amt, cnt, first_dt, last_dt, emp, occ, via, image in batch:
+        for name, city, et, cid, amt, cnt, first_dt, last_dt, emp, occ, via, image, st in batch:
             info = keys.get((name, city))
             if not info or not wanted(info[0], info[1]):
                 continue
             kind, k, last, first = info
             if kind == "p":
-                d = g.person(last, first, city, "CA", S)
+                d = g.person(last, first, city, st, S)
             else:
-                d = g.org(name, city, "CA", S)
+                d = g.org(name, city, st, S)
             c = committee(cid)
             note = "partly through ActBlue or WinRed" if via else None
             g.edge(d, c, "fed_gave", amt, iso(last_dt), "federal contribution", note, S,
@@ -209,6 +216,20 @@ def load_fec(g, path, known_min=200, new_min=5000, log=print):
         note = f"paid to {payee}" if t != "fed_gave" and payee else None
         g.edge(src, dst, t, amt, iso(last_dt), cat, note, S, f"fec:{image}" if image else None, cnt)
         m += 1
+    if more:    # both sides report these; the stage keeps one side and marks the rows the two tables above already hold
+        k = tot = 0
+        for a, b, kind, amt, cnt, d2, image in con.execute("""SELECT payer, payee, kind, sum(total), sum(n), max(d2), arg_max(image, total)
+                FROM m.transfers WHERE NOT in_pac AND NOT in_gifts GROUP BY 1, 2, 3""").fetchall():
+            for cid in (a, b):
+                if cid not in cm:
+                    r = con.execute("SELECT id, name, city, st, dsgn, tp, NULL, NULL, NULL, cand_id FROM m.cmte WHERE id = ?", [cid]).fetchone()
+                    if r:
+                        cm[cid] = r
+            g.edge(committee(a), committee(b), "fed_gave", amt, iso(d2), "transfer between its committees" if kind == "G" else "PAC contribution",
+                   "money a joint or related committee passed on" if kind == "G" else None, S, f"fec:{image}" if image else None, cnt)
+            k += 1
+            tot += amt or 0
+        log(f"  money between federal committees: {k:,} pairs, ${tot:,.0f}")
     log(f"  PAC and outside spending rows: {m:,}; federal committees: {len(cmte_ent):,}; "
         f"CA congressional candidates: {sum(1 for v in cand_ent.values() if v):,} ({linked:,} matched to an existing candidate record)")
     con.close()

@@ -31,7 +31,7 @@ NOT_EMPLOYER = re.compile(r"\b(SELF|RETIRED|HOMEMAKER|NONE|UNEMPLOYED|NOT EMPLOY
                           r"ENTREPRENEUR|PRIVATE|INDEPENDENT CONTRACTOR|REAL ESTATE|REFUSED|HOME|MOTHER|HOUSEWIFE|ARTIST|WRITER|"
                           r"EMPLOYED)$|^(SELF|RETIRED|NONE|NOT|N A|UNEMPLOYED|INFO|NO)\b")
 
-PHRASES = [(re.compile(rf"\b{a}\b"), b) for a, b in (
+PHRASES = [(re.compile(rf"\b(?:{a})\b"), b) for a, b in (
     ("SERVICE EMPLOYEES INTERNATIONAL UNION", "SEIU"), ("SERVICE EMPLOYEES INTL UNION", "SEIU"),
     ("INTERNATIONAL BROTHERHOOD OF ELECTRICAL WORKERS", "IBEW"),
     ("UNITED FOOD AND COMMERCIAL WORKERS( INTERNATIONAL)?( UNION)?", "UFCW"),
@@ -64,10 +64,11 @@ def strong_key(name):
     short = TAIL.sub("", k)
     if len(short) >= 5 and short not in ("AMERICAN", "NATIONAL", "CALIFORNIA", "UNITED", "FIRST") and short not in SURNAMES:
         k = short
-    toks = []
-    for t in k.split():
-        if t not in SMALL and (not toks or toks[-1] != t):
+    toks, prev = [], None
+    for t in k.split():       # "ACME ACME INC" is a slip, "COX AND COX" is a name
+        if t not in SMALL and (not toks or toks[-1] != t or prev == "AND"):
             toks.append(t)
+        prev = t
     if len(toks) == 1 and toks[0] in SURNAMES:
         return k
     while len(toks) > 1 and toks[-1] in ORG_SUFFIXES:
@@ -209,7 +210,7 @@ def join_people(g, deg, log):
 # A tie of one of these types between two names says they are two parties (a PAC that gave to its namesake), and
 # joining them would drop the money as a payment to itself.
 APART = ("gave", "fed_gave", "paid", "hired", "grant", "behested", "ie_support", "ie_oppose", "insider_deal", "sponsors",
-         "related", "paid_527", "city_paid", "subcontract", "raised_for")
+         "related", "loaned", "passed_on", "contracted", "paid_527", "city_paid", "subcontract", "raised_for")
 
 
 def tied_apart(g, ids):
@@ -251,7 +252,7 @@ def join_orgs(g, deg, nonprofits, log):
         if len(toks) < 2 or len(k) < 12:
             continue
         rare = [i for i, t in enumerate(toks) if len(t) >= 6 and t.isalpha() and df[t] <= 2]
-        if len(rare) != 1:
+        if len(rare) != 1 or (len(toks) == 2 and toks[rare[0]] in last):   # "ADAM ROSSMAN" is not "ADAM GROSSMAN"
             continue
         i = rare[0]
         # "CAPITALG MANAGEMENT" is not "CAPITAL MANAGEMENT": a repaired first word needs a telling word beside it
@@ -320,21 +321,21 @@ FAMILIES = {
     "DaVita": r"^DAVITA( |$)", "Fresenius": r"^FRESENIUS( |$)", "Blue Shield of California": r"^(BLUE SHIELD|CALIFORNIA PHYSICIANS? SERVICES?)( |$)",
     "Anthem Blue Cross (Elevance)": r"^(ANTHEM( BLUE CROSS| INC|$)|ELEVANCE HEALTH|WELLPOINT|BLUE CROSS CALIFORNIA)", "Centene and Health Net": r"^(CENTENE|HEALTH NET)( |$)",
     "UnitedHealth": r"^(UNITEDHEALTH|UNITEDHEALTHCARE|UNITED HEALTHCARE|UNITED HEALTHCARE|OPTUM)( |$)(?!WORKERS)", "Molina Healthcare": r"^MOLINA HEALTHCARE( |$)",
-    "CVS Health and Aetna": r"^(CVS|AETNA)($| HEALTH| PHARMACY| CAREMARK| LIFE| INC)", "Pfizer": r"^PFIZER( |$)", "Johnson & Johnson": r"^(JOHNSON JOHNSON|JANSSEN)( |$)",
+    "CVS Health and Aetna": r"^(CVS|AETNA)($| HEALTH| PHARMACY| CAREMARK| LIFE| INC)", "Pfizer": r"^PFIZER( |$)", "Johnson & Johnson": r"^(JOHNSON JOHNSON|JANSSEN (PHARMA\w*|SCIENTIFIC|BIOTECH|RESEARCH|ORTHO))( |$)",
     "AbbVie": r"^(ABBVIE|ALLERGAN)( |$)", "Eli Lilly": r"^(ELI LILLY|LILLY USA)( |$)", "Altria and Philip Morris": r"^(ALTRIA|PHILIP MORRIS|JUUL)( |$)",
-    "R.J. Reynolds": r"^(R J REYNOLDS|RJ REYNOLDS|REYNOLDS AMERICAN|RAI SERVICES)( |$)", "Marathon Petroleum": r"^(MARATHON PETROLEUM|TESORO|ANDEAVOR)( |$)",
+    "R.J. Reynolds": r"^(R J REYNOLDS|RJ REYNOLDS|REYNOLDS AMERICAN|RAI SERVICES)( |$)", "Marathon Petroleum": r"^(MARATHON PETROLEUM|TESORO (CORP\w*|REFINING|COMPANIES|LOGISTICS|PETROLEUM)|ANDEAVOR)( |$)|^TESORO$",
     "Valero": r"^VALERO( |$)", "Phillips 66": r"^PHILLIPS 66( |$)", "California Resources Corporation": r"^(CALIFORNIA RESOURCES (CORPORATION|CORP|PRODUCTION|PETROLEUM)|AERA ENERGY)\b|^CALIFORNIA RESOURCES$",
     "ExxonMobil": r"^(EXXONMOBIL|EXXON MOBIL|EXXON)( |$)", "Shell": r"^SHELL (OIL|ENERGY|USA|MARTINEZ)", "Lockheed Martin": r"^LOCKHEED MARTIN( |$)", "Northrop Grumman": r"^NORTHROP GRUMMAN( |$)",
     "Boeing": r"^BOEING( |$)", "RTX (Raytheon)": r"^(RAYTHEON|RTX)( |$)", "SpaceX": r"^(SPACEX|SPACE EXPLORATION TECHNOLOGIES)( |$)", "Tesla": r"^(TESLA|SOLARCITY)($| MOTORS| INC| ENERGY)",
     "Waste Management": r"^WASTE MANAGEMENT( |$)", "Republic Services": r"^REPUBLIC SERVICES( |$)", "Recology": r"^RECOLOGY( |$)", "AECOM": r"^AECOM( |$)",
     "HNTB": r"^HNTB( |$)", "Union Pacific": r"^UNION PACIFIC( |$)", "BNSF": r"^BNSF( |$)", "Bank of America": r"^(BANK AMERICA|BOFA|MERRILL LYNCH)( |$)", "Wells Fargo": r"^WELLS FARGO( |$)",
     "JPMorgan Chase": r"^(JPMORGAN|JP MORGAN|J P MORGAN|CHASE BANK)( |$)", "Citigroup": r"^(CITIGROUP|CITIBANK)( |$)", "Goldman Sachs": r"^GOLDMAN SACHS( |$)", "Stifel": r"^STIFEL( NICOLAUS| FINANCIAL| INVESTMENT| BANK|$)",
-    "Orrick, Herrington & Sutcliffe": r"^ORRICK( HERRINGTON|$)", "Farmers Insurance": r"^FARMERS (INSURANCE|GROUP|EMPLOYEE)", "State Farm": r"^STATE FARM( |$)", "Allstate": r"^ALLSTATE( |$)", "Mercury Insurance": r"^MERCURY (GENERAL|INSURANCE|CASUALTY)",
+    "Orrick, Herrington & Sutcliffe": r"^ORRICK( HERRINGTON|$)", "Farmers Insurance": r"^FARMERS (INSURANCE|GROUP|EMPLOYEE)", "State Farm": r"^STATE FARM( |$)", "Allstate": r"^ALLSTATE( INSURANCE| CORP| FINANCIAL| LIFE| NORTHBROOK|$)", "Mercury Insurance": r"^MERCURY (GENERAL|INSURANCE|CASUALTY)",
     "DraftKings": r"^(DRAFTKINGS|DK CROWN|CROWN GAMING)( |$)", "FanDuel": r"^(FANDUEL|BETFAIR INTERACTIVE)( |$)", "Pechanga Band": r"^PECHANGA( |$)", "San Manuel (Yuhaaviatam)": r"^(YUHAAVIATAM|SAN MANUEL (BAND|NATION|ENTERTAINMENT))\b",
-    "Graton Rancheria": r"^(FEDERATED INDIANS GRATON|GRATON (RANCHERIA|RESORT))\b", "Morongo Band": r"^MORONGO( |$)", "Agua Caliente Band": r"^AGUA CALIENTE BAND\b", "Barona Band": r"^BARONA( |$)", "Sycuan Band": r"^SYCUAN( |$)",
+    "Graton Rancheria": r"^(FEDERATED INDIANS GRATON|GRATON (RANCHERIA|RESORT))\b", "Morongo Band": r"^MORONGO( BAND| CASINO| TRIB|$)", "Agua Caliente Band": r"^AGUA CALIENTE BAND\b", "Barona Band": r"^BARONA( |$)", "Sycuan Band": r"^SYCUAN( |$)",
     "Rincon Band": r"^RINCON BAND\b", "Viejas Band": r"^VIEJAS( |$)", "Santa Ynez Band of Chumash": r"^(SANTA YNEZ BAND|CHUMASH CASINO)\b",
     "SEIU-UHW": r"^SEIU (UHW|UNITED HEALTHCARE WORKERS)\b|^(UHW|UNITED HEALTHCARE WORKERS)( |$)", "SEIU Local 1000": r"^SEIU LOCAL 1000\b", "SEIU Local 2015": r"^SEIU LOCAL 2015\b", "SEIU Local 721": r"^SEIU LOCAL 721\b", "SEIU Local 1021": r"^SEIU LOCAL 1021\b", "SEIU California State Council": r"^SEIU CALIFORNIA( |$)|^CALIFORNIA (STATE COUNCIL SERVICE EMPLOYEES|SEIU)",
-    "California Teachers Association": r"^(CALIFORNIA TEACHERS ASSOCIATION|CTA ISSUES|CTA)( |$)(?!TRANSIT)", "California Federation of Teachers": r"^CALIFORNIA FEDERATION TEACHERS( |$)",
+    "California Teachers Association": r"^(CALIFORNIA TEACHERS ASSOCIATION|CTA ISSUES|CTA ASSOCIATION|CTA PAC|CTA ABC)( |$)|^CTA$", "California Federation of Teachers": r"^CALIFORNIA FEDERATION TEACHERS( |$)",
     "California Nurses Association": r"^(CALIFORNIA NURSES ASSOCIATION|NATIONAL NURSES UNITED)( |$)", "California Correctional Peace Officers": r"^(CALIFORNIA CORRECTIONAL PEACE OFFICERS|CCPOA)( |$)",
     "California Professional Firefighters": r"^CALIFORNIA PROFESSIONAL FIREFIGHTERS( |$)", "State Building Trades": r"^STATE BUILDING CONSTRUCTION TRADES( |$)", "California Association of Realtors": r"^CALIFORNIA (ASSOCIATION REALTORS|REAL ESTATE PAC)( |$)",
     "California Medical Association": r"^(CALIFORNIA MEDICAL ASSOCIATION|CALPAC CALIFORNIA MEDICAL)( |$)", "California Hospital Association": r"^CALIFORNIA (HOSPITAL ASSOCIATION|ASSOCIATION HOSPITALS|HOSPITALS COMMITTEE)", "California Dental Association": r"^CALIFORNIA DENTAL (ASSOCIATION|PAC)( |$)",
@@ -413,7 +414,8 @@ def link_families(g, deg, log):
             continue
         text = re.sub(r"\b(WITH )?(COMMITTEE )?(MAJOR|TOP) FUNDING.*$", "", m[1])
         for part in [text] + re.split(r" AND | A COALITION OF ", text):
-            es = by.get(strong_key(part)) if len(part) > 6 else None
+            k = strong_key(part)
+            es = by.get(k) if len(part) > 6 and " " in k and not GENERIC_NAME.match(k) else None
             if es:
                 link(max(es, key=lambda x: deg[x]), e, "named as sponsor in the committee's own name", "sponsor in the name")
                 if part == text:

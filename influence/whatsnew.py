@@ -29,8 +29,8 @@ MONEY = {"gave": "Contributions", "ie_support": "Outside spending to support", "
          "fed_gave": "Federal and national contributions", "honored": "Federal lobbyists' payments honoring members of Congress",
          "paid_527": "Nonprofits' payments to political organizations (IRS 990 Schedule C)"}
 PUBLIC = {"state_paid": "State payments to vendors", "awarded": "State and federal awards",
-          "earmarked": "State budget earmarks", "fined": "FPPC fines", "city_paid": "Los Angeles and San Francisco city payments",
-          "bond_work": "Fees on public bonds"}
+          "earmarked": "State budget earmarks", "fined": "FPPC fines", "city_paid": "City payments (Los Angeles, San Francisco, San Diego)",
+          "bond_work": "Fees on public bonds", "loaned": "Campaign loans", "contracted": "Contracts without bidding"}
 MIN_DELTA = 1000
 LEAVE_OUT = re.compile(r"calchamber|\bchambers?\b(?!\s+for\s)|chamber ?pac|calasian|sacasian|bollinger", re.I)
 DISCLOSE = re.compile(r"\banthropic\b", re.I)
@@ -70,6 +70,9 @@ def match_old(con):
         SELECT e.id, os.id FROM main.entities e
           JOIN o.entities os ON os.ext_id = e.ext_id AND {kind_group('os.kind')} = {kind_group('e.kind')}
         WHERE coalesce(e.ext_id, '') != ''
+        UNION                      -- names joined in this build (influence.identity) under their own keys
+        SELECT m.id, os.id FROM main.merged m
+          JOIN o.entities os ON os.norm = m.norm AND {kind_group('os.kind')} = {kind_group('m.kind')}
         UNION
         SELECT nn.id, n.id FROM new_names nn JOIN old_names n ON n.un = nn.un AND n.g = nn.g""")
     con.execute("CREATE INDEX temp.ix_match_old ON match_old(new_id)")

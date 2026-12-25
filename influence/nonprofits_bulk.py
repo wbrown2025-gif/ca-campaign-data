@@ -500,7 +500,8 @@ def anchored(db):
     """Organizations tied to the map by some source other than the 990s (the core), and those one step from the core
     on a core group's 990 or naming a core group on their own (a grantee, a related group). Groups found only further
     out are not read, so the set does not snowball from month to month through the 990s alone."""
-    db.execute("""CREATE TEMP TABLE IF NOT EXISTS core AS SELECT id FROM entities e WHERE kind = 'org' AND (
+    db.execute("""CREATE TEMP TABLE IF NOT EXISTS core AS SELECT id FROM entities e
+          WHERE (kind = 'org' OR id IN (SELECT id FROM merged WHERE kind = 'org')) AND (
           EXISTS (SELECT 1 FROM edges x WHERE x.src = e.id AND x.source != 'irs990') OR
           EXISTS (SELECT 1 FROM edges x WHERE x.dst = e.id AND x.source != 'irs990'))""")
     db.execute("CREATE INDEX IF NOT EXISTS temp.ix_core ON core(id)")
@@ -513,7 +514,7 @@ def anchored(db):
 def match_graph(db, bmf):
     out = {}
     keep = anchored(db)
-    for eid, name, norm, city in db.execute("SELECT id, name, norm, city FROM entities WHERE kind='org'"):
+    for eid, name, norm, city in db.execute("SELECT k.id, e.name, k.norm, e.city FROM entity_keys k JOIN entities e ON e.id = k.id WHERE k.kind = 'org'"):
         if eid not in keep:
             continue
         rows = bmf.get(norm) or bmf.get(org_key(name))

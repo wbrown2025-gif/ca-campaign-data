@@ -119,8 +119,17 @@ class Officials:
         return g.entity("official", key, raw.title() if raw.isupper() else raw, detail=position or None, source=source)
 
 
-def load_calaccess(g, stage_path, log=print):
+def load_calaccess(g, stage_path, log=print, gaps=None):
     con = duckdb.connect(stage_path, read_only=True)
+    if gaps:    # loans on late and major-donor reports: influence.load_more loads them as loans, not as gifts or payments
+        con.execute(f"ATTACH '{gaps}' AS gaps (READ_ONLY)")
+        main = con.execute("SELECT current_database()").fetchone()[0]
+        for t in ("late", "expn", "rcpt"):
+            before = con.execute(f"SELECT count(*) FROM {main}.main.{t}").fetchone()[0]
+            con.execute(f"""CREATE TEMP VIEW {t} AS SELECT x.* FROM {main}.main.{t} x WHERE NOT EXISTS (
+                SELECT 1 FROM gaps.loan_dupes d WHERE d.tbl = '{t}' AND d.filing_id = x.filing_id AND d.filer_id = x.filer_id
+                  AND d.amount = x.amount AND d.last IS NOT DISTINCT FROM x.last AND d.date IS NOT DISTINCT FROM x.date)""")
+            log(f"  {t}: {before - con.execute(f'SELECT count(*) FROM {t}').fetchone()[0]:,} loan lines left for the loans loader")
     xref = dict(con.execute("SELECT xref_id, filer_id FROM xref").fetchall())
     filers = {r[0]: r[1:] for r in con.execute("SELECT filer_id, name, naml, namf, city, st, types FROM filers").fetchall()}
     officials = Officials()

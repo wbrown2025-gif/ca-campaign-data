@@ -119,9 +119,9 @@ def fetch(raw, only):
                 break
             time.sleep(1)
     if "fec" in only:
-        for y in (2020, 2022, 2024, 2026):
+        for y in range(2020, date.today().year + 2, 2):
             dest = p(f"oppexp{y % 100}.zip")
-            if not os.path.exists(dest) or y >= date.today().year:
+            if not os.path.exists(dest) or y >= date.today().year - 1:
                 ok &= curl(dest, f"https://www.fec.gov/files/bulk-downloads/{y}/oppexp{y % 100}.zip",
                            check=zipfile.is_zipfile)
     return ok
