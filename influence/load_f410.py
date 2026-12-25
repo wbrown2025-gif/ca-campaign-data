@@ -208,6 +208,8 @@ def load_f410(g, path, log=print, history=True, since="2019-01-01", describe_com
             ctl["already"] += 1
             continue
         what = "state measure proponent controlling the committee" if role == "proponent" else "controlling candidate or officeholder"
+        if (g.rows[c - 1][6] or "") in getattr(g, "primarily_formed", ()):     # an outside group naming whom it backs
+            continue
         g.edge(cand, c, "controls", None, ld, "Form 410", f"{what}; {listed(fd, ld, current)}", S, filing)
         controllers[c].add(cand)
         ctl["added"] += 1

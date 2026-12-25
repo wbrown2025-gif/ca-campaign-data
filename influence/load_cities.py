@@ -88,6 +88,7 @@ def load_cities(g, path, new_min=500, log=print):
             row[2], row[7] = name, detail
         if name:
             g.org_alias.setdefault(org_key(name), e)
+        cand = re.sub(r"^SUPPORT\s+", "", cand or "", flags=re.I)      # "Support Paulina Gonzalez for ..."
         if cand:
             c = candidate(home, cand, office)
             if c:

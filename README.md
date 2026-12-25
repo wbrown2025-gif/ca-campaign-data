@@ -384,7 +384,7 @@ A tax record listed under a cut-off name ("SAINT ALPHONSUS REGIONAL MEDI") now g
 the tax id says who it is.
 
 New lead lists (`influence/patterns_public.py`): `nb` no-bid contracts and political money, `sb` San Francisco contractors
-who gave to officials, `cp` city vendors that gave to city campaigns, `bw` bond campaigns and bond work, `ap` appointees who
+who gave to city candidates, `cp` city vendors that gave to city campaigns, `bw` bond campaigns and bond work, `ap` appointees who
 gave to the Governor, `rg` barred charities that still got money, `fr` fundraisers that kept most of the money.
 
 The shards are packed with brotli (`adj/NNN.br85.txt`, unpacked by `web/brotli.js`), 23-31% smaller than gzip. The manifest

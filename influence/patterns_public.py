@@ -35,7 +35,7 @@ CITY = {"sf": ("San Francisco", "City and County of San Francisco"), "la": ("Los
 GENERIC = {"CITY", "COUNTY", "TOWN", "OF", "THE", "AND", "UNIFIED", "SCHOOL", "DISTRICT", "UNION", "HIGH", "ELEMENTARY", "JOINT",
            "COMMUNITY", "COLLEGE", "AUTHORITY", "FINANCING", "FINANCE", "PUBLIC", "AGENCY", "HOSPITAL", "HEALTHCARE", "HEALTH",
            "CARE", "WATER", "FIRE", "PROTECTION", "CALIFORNIA", "BOARD", "EDUCATION", "OFFICE", "SCHOOLS", "SECONDARY", "SPECIAL",
-           "SERVICES", "RECREATION", "PARK", "MUNICIPAL", "IMPROVEMENT", "CORPORATION", "SUCCESSOR", "REDEVELOPMENT", "STATE"}
+           "SERVICES", "HOUSING", "RECREATION", "PARK", "MUNICIPAL", "IMPROVEMENT", "CORPORATION", "SUCCESSOR", "REDEVELOPMENT", "STATE"}
 CANDIDATE = re.compile(r"\bFOR (\w+ ){0,4}(ASSEMBLY|SENATE|MAYOR|COUNCIL|BOARD|SUPERVISOR|SHERIFF|GOVERNOR|CONGRESS|JUDGE|TRUSTEE|TREASURER|"
                        r"CONTROLLER|ATTORNEY|ASSESSOR|CLERK|SUPERINTENDENT|INSURANCE|SECRETARY|BOE|DA)\b|\bOFFICEHOLDER\b|\bLEGAL DEFENSE\b", re.I)
 MEASURE = re.compile(r"\b(YES|MEASURE|BONDS?|SCHOOLS?|COLLEGES?|STUDENTS|KIDS|CHILDREN|CLASSROOMS?|CITIZENS|FRIENDS|COMMITTEE|SAFE|SUPPORT\w*|"
@@ -65,10 +65,10 @@ def main(argv=None):
                 if donors is None or r[0] in donors:
                     yield r
 
-    def committees_of(prefix):
-        """Committees that a city's candidates control -> the candidate."""
-        return dict(g.execute("""SELECT l.dst, l.src FROM links l JOIN entity_keys k ON k.id = l.src
-                                 WHERE l.type = 'controls' AND k.kind = 'candidate' AND k.norm LIKE ?""", (prefix + ":%",)).fetchall())
+    def committees_of(city):
+        """Committees that file with the city as a candidate's own -> the candidate. A city candidate's state or
+        federal committees are not counted."""
+        return dict(g.execute("SELECT dst, src FROM edges WHERE type = 'controls' AND source = ?", (city + ":ethics",)).fetchall())
 
     city_cmtes = {c: committees_of(c) for c in CITY}
     log({c: len(v) for c, v in city_cmtes.items()}, "city candidates' committees")
@@ -94,6 +94,8 @@ def main(argv=None):
             days = (day(dt) - day(fd)).days
             when = f"{abs(days)} days {'after' if days >= 0 else 'before'}"
             cand = city_cmtes["sf"][cm]
+            if {*clean(nm(donor)).split()} >= {*clean(nm(cand)).split()[-1:]} and clean(nm(donor)).split()[:1] == clean(nm(cand)).split()[:1]:
+                continue                   # a candidate's own money
             as_ = "" if donor == firm else f", {role} of {nm(firm)},"
             t = (f"{nm(donor)}{as_} gave {usd(amt)} to {nm(cand)} on {dt}, {when} the {fd} filing on its city contract{size}, "
                  f"approved by {info[3] or 'a city officer'}.")
@@ -101,11 +103,11 @@ def main(argv=None):
                 b.put(R.get(a), amt, dt, t, fid, R.get(o))
             if R.get(donor) is not None:
                 b.top.append([R[donor], round(amt), t])
-    b.write(out, "sb", "San Francisco contractors who gave to officials",
+    b.write(out, "sb", "San Francisco contractors who gave to city candidates",
             "People and companies named on a San Francisco contract filing (Form 126) who gave to a candidate for city office "
             "from 180 days before to a year after it. City law bars a contractor, its officers, directors and big shareholders "
             "from giving to the officials who must approve the contract, from the start of talks to a year after approval. "
-            "The law covers only the official or board that approved the contract, so a gift to someone else is allowed. "
+            "The law covers only the official or board that approved the contract, so a gift to anyone else is legal. "
             "People are matched by name and city or employer, so a namesake is possible: check the filing first.")
 
     # ---------------------------------------------------------------- cp
@@ -187,8 +189,8 @@ def main(argv=None):
     gov = {r[0] for r in g.execute("SELECT id FROM entity_keys WHERE kind = 'candidate' AND norm = ?", (NEWSOM,))}
     own = {c for e in gov for c, in g.execute("SELECT dst FROM links WHERE src = ? AND type = 'controls'", (e,))}
     named = defaultdict(list)
-    for p, dt, note, fid in g.execute("SELECT dst, date, note, filing_id FROM edges WHERE type = 'appointed'"):
-        named[p].append((dt, note, fid))
+    for p, dt, note, fid, how in g.execute("SELECT dst, date, note, filing_id, category FROM edges WHERE type = 'appointed'"):
+        named[p].append((dt, note, fid, (how or "Appointed").lower()))
     tot = defaultdict(list)
     for p, cm, amt, dt, fid in gifts(own, named):
         if dt <= max(x[0] for x in named[p]):
@@ -196,12 +198,15 @@ def main(argv=None):
     gv = next(iter(gov), None)
     for p, xs in tot.items():
         first = min(x[1] for x in xs)
-        dt, note, fid = min((x for x in named[p] if x[0] >= first), key=lambda x: x[0])
+        dt, note, fid, how = min((x for x in named[p] if x[0] >= first), key=lambda x: x[0])
+        earlier = min((x[0] for x in named[p] if x[0] < first), default=None)
         s = sum(x[0] for x in xs if x[1] <= dt)
         if s < 250:
             continue
         seat = (note or "").split(";")[0]
-        t = f"{nm(p)} gave {usd(s)} to Governor Newsom's committees from {first} on, and was appointed on {dt}: {seat}."
+        t = f"{nm(p)} gave {usd(s)} to Governor Newsom's committees from {first} on, and was {how} on {dt}: {seat}."
+        if earlier:
+            t += f" The first appointment, on {earlier}, came before any gift."
         b.put(R.get(p), s, dt, t, fid, R.get(gv))
         b.put(R.get(gv), s, dt, t, fid, R.get(p))
         if R.get(p) is not None:
@@ -215,7 +220,9 @@ def main(argv=None):
     b = Book()
     cut = "2024-01-01"
     for org, st, dt in g.execute("SELECT dst, category, date FROM edges WHERE type = 'registry' GROUP BY dst").fetchall():
-        start = max(dt or cut, cut)
+        if not dt:                         # no status date, so nothing shows the money came after it
+            continue
+        start = max(dt, cut)
         got, gave = defaultdict(float), 0.0
         for t_, a in g.execute("SELECT type, SUM(amount) FROM edges WHERE dst = ? AND type IN ('awarded', 'earmarked', 'behested') "
                                "AND date > ? GROUP BY type", (org, start)):
@@ -251,14 +258,15 @@ def main(argv=None):
         share = int(m[1]) if m else 0 if "got nothing" in (note or "") else None
         if cat != "Commercial Fundraiser" or (amt or 0) < 100_000 or share is None or share >= 25:
             continue
-        t = f"{nm(f)} raised {usd(amt)} for {nm(ch_)}, {note}."
+        told = (note or "").replace("the charity got nothing", "the charity's share was zero or less, after fees")
+        t = f"{nm(f)} raised {usd(amt)} for {nm(ch_)}, {told}."
         b.put(R.get(f), amt, None, t, None, R.get(ch_))
         b.put(R.get(ch_), amt, None, t, None, R.get(f))
         if R.get(ch_) is not None:
             b.top.append([R[ch_], round(amt), t])
     b.write(out, "fr", "Fundraisers that kept most of the money",
-            "Paid fundraisers that reported raising $100,000 or more in a charity's name in California, 2019 to 2024, where the charity got less "
-            "than a quarter of it (Attorney General's commercial fundraiser reports). Finding new donors by phone or mail costs a lot in the "
+            "Paid fundraisers registered in California that reported raising $100,000 or more in a charity's name, 2019 to 2024, where the charity "
+            "got less than a quarter of it (Attorney General's commercial fundraiser reports; some count money raised in other states). Finding new donors by phone or mail often costs a lot in the "
             "first years, and some reports count event tickets or sales as money raised.")
 
     # ---------------------------------------------------------------- nb
@@ -283,7 +291,7 @@ def main(argv=None):
     b.write(out, "nb", "No-bid contracts and political money",
             "Companies and groups the state gave a contract of $1 million or more without competitive bids since 2018, and that gave to "
             "campaigns, hired lobbyists or made behested payments in the two years before. The contract figure is a ceiling, not what was paid. "
-            "The law allows no-bid contracts when only one supplier fits, in emergencies and to extend work under way, and most large state "
+            "No-bid contracts are legal when only one supplier fits, in emergencies and to extend work under way, and most large state "
             "vendors have lobbyists. The amounts cover all of a company's political work, not this contract.")
 
 

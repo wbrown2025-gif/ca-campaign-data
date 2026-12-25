@@ -77,6 +77,41 @@ def put(P, r, key, row, amount=0.0):
     slot[2].append(row)
 
 
+# Chambers of commerce and one lobbying firm are left out of every lead by project rule (their profiles stay).
+LEAVE_OUT = re.compile(r"\bCHAMBERS?\b|CHAMBER ?PAC|CAL ?CHAMBER|CAL ?ASIAN|SAC ?ASIAN|\bBOLLINGER\b", re.I)
+
+
+def lead_text(t):
+    """A lead line as shown, or None when project rules leave it out. (The pages label lines naming Anthropic.)"""
+    return None if isinstance(t, str) and LEAVE_OUT.search(t) else t
+
+
+def screen(x):
+    """Apply lead_text to one finder's lists; returns how many lines were left out."""
+    n, top = 0, []
+    for t in x.get("top") or []:
+        text = lead_text(t[2])
+        if text is None:
+            n += 1
+        else:
+            top.append([*t[:2], text, *t[3:]])
+    x["top"] = top
+    for r, v in list((x.get("p") or {}).items()):
+        rows = []
+        for row in v.get("rows") or []:
+            text = lead_text(row[0])
+            if text is None:
+                n += 1
+                v["n"] = max((v.get("n") or 0) - 1, 0)
+                v["a"] = max((v.get("a") or 0) - ((row[3] if len(row) > 3 else 0) or 0), 0)
+            else:
+                rows.append([text, *row[1:]])
+        v["rows"] = rows
+        if not rows:
+            del x["p"][r]
+    return n
+
+
 def merge_more(doc, out):
     """Fold in the newer pattern finders (patterns_*.py), which each write EXPORT_DIR/patterns.KEY.json:
     {"key", "title", "desc", "top": [[row, amount, text]], "p": {row: {"n", "a", "rows"}}}. The explorer reads them
@@ -88,11 +123,12 @@ def merge_more(doc, out):
             continue
         with open(os.path.join(out, fn), encoding="utf-8") as f:
             x = json.load(f)
+        left = screen(x)
         key = x.get("key") or m.group(1)
         doc["x"][key] = {"t": x.get("title") or key, "d": x.get("desc") or "", "top": x.get("top") or []}
         for r, v in (x.get("p") or {}).items():
             doc["p"].setdefault(str(r), {})["x." + key] = [v.get("n", 0), v.get("a", 0), v.get("rows", [])]
-        log(f"  merged {fn}: {len(x.get('p') or {}):,} names")
+        log(f"  merged {fn}: {len(x.get('p') or {}):,} names" + (f", {left} lines left out by project rule" if left else ""))
 
 
 def main(argv=None):

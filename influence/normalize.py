@@ -13,6 +13,8 @@ ORG_SUFFIXES = {
     "CO", "COMPANY", "PC", "PLLC", "APC", "PLC", "NA", "USA",
 }
 LEADING = {"THE"}
+VAGUE = {"GROUP", "COMPANY", "SERVICES", "HOLDINGS", "PARTNERS", "ASSOCIATES", "CONSULTING", "PROPERTIES", "ENTERPRISES",
+         "INVESTMENTS", "MANAGEMENT", "INTERNATIONAL", "INC", "LLC", "LP", "LTD", "CORP"}
 JUNK_EMPLOYERS = {
     "", "NA", "N A", "NONE", "RETIRED", "NOT EMPLOYED", "SELF", "SELF EMPLOYED",
     "SELFEMPLOYED", "HOMEMAKER", "UNEMPLOYED", "STUDENT", "NOT APPLICABLE",
@@ -52,6 +54,9 @@ def org_key(name):
     if toks and toks[0] in ("CA", "CALIF"):
         toks[0] = "CALIFORNIA"
     while toks and toks[0] in LEADING:
+        toks = toks[1:]
+    # a company typed into the person boxes comes out backwards: "Inc. Lyft"
+    if len(toks) > 1 and toks[0] in ("INC", "LLC", "LLP", "CORP") and " ".join(toks[1:]) not in VAGUE:
         toks = toks[1:]
     # "AND ITS AFFILIATES" style tails do not change who the donor is
     joined = re.sub(r" AND (ITS )?AFFILIATE[SD]?( ENTITIES)?$", "", " ".join(toks))

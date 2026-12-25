@@ -22,6 +22,7 @@ CAND_NAME = re.compile(r"^(?:RE ?ELECT |ELECT |COMMITTEE TO (?:RE ?)?ELECT |FRIE
                        r"(?:ASSEMBLY|SENATE|GOVERNOR|LIEUTENANT GOVERNOR|LT GOVERNOR|ATTORNEY GENERAL|SECRETARY OF STATE|"
                        r"CONTROLLER|TREASURER|INSURANCE COMMISSIONER|SUPERINTENDENT|SUPERINTEDENT|BOARD OF EQUALIZATION|"
                        r"ASSEMBLYMEMBER|SENATOR|OFFICEHOLDER|MAYOR|SUPERVISOR|CITY COUNCIL|DISTRICT ATTORNEY|SHERIFF|CONGRESS)\b")
+OUTSIDE = re.compile(r"\bSUPPORT(ING|ERS)?\b|\bOPPOS(E|ING|ED)\b|\bAGAINST\b|\bSPONSORED BY\b", re.I)
 MC = re.compile(r"\bMC (?=[A-Z]{2})")   # "MC NERNEY" on registrations, "McNerney" on roll calls
 CMTE_TYPES = re.compile(r"COMMITTEE|SLATE|PROPONENT|INITIATIVE|PROPOSITION|PREPAID")
 NOT_CMTE = re.compile(r"TREASURER|LOBBYIST|CANDIDATE/OFFICEHOLDER|INDIVIDUAL|FIRM|EMPLOYER|CLIENT|PAYMENT TO INFLUENCE")
@@ -117,6 +118,24 @@ class Officials:
         f, l = self.split(raw)
         key = f"{f}|{l}"
         return g.entity("official", key, raw.title() if raw.isupper() else raw, detail=position or None, source=source)
+
+
+def outside_group(kinds, spent_alone):
+    """A registration ties some outside groups to the candidate they back. One that never filed as controlled, filed
+    as primarily formed and reported independent spending is not the candidate's own committee."""
+    kinds = kinds or {}
+    return bool(kinds.get("P")) and not kinds.get("C") and spent_alone
+
+
+def own_by_name(name, last, kinds):
+    """May a committee with no filed candidate link be tied to the candidate its name or cover page gives? Only when it
+    mostly files as controlled, or never said and does not sound like an outside group. A ballot measure committee
+    needs one filing as controlled and the candidate's name in its own."""
+    kinds = kinds or {}
+    if not kinds:
+        return not OUTSIDE.search(name or "")
+    top = max(kinds, key=lambda k: (kinds[k], k == "C"))
+    return top == "C" or (top == "B" and bool(kinds.get("C")) and clean(last) in clean(name or ""))
 
 
 def load_calaccess(g, stage_path, log=print, gaps=None):
@@ -216,6 +235,15 @@ def load_calaccess(g, stage_path, log=print, gaps=None):
         return e
 
     cmte_ent = {}
+    # What each committee calls itself on its own cover pages: C controlled by a candidate, P primarily formed (an
+    # outside group for or against one), B ballot measure, G general purpose; and who reported independent spending.
+    kinds = defaultdict(Counter)
+    for fid, t, n in con.execute("""SELECT filer_id, cmtte_type, COUNT(*) FROM cvr WHERE form IN ('F460', 'F450')
+                                    AND cmtte_type IS NOT NULL GROUP BY ALL""").fetchall():
+        kinds[fid][t] = n
+    spent_alone = {r[0] for r in con.execute("SELECT DISTINCT filer_id FROM cvr WHERE form = 'F496'").fetchall()}
+    # only ever filed as primarily formed: load_f410 must not read the candidate they back as in control
+    g.primarily_formed = {fid for fid, k in kinds.items() if set(k) == {"P"}}
     # Names for committee ids missing from the filer table: the cover page, else how donors wrote it.
     alt_name = dict(con.execute("SELECT filer_id, arg_max(filer_name, rpt_date) FROM cvr WHERE filer_name IS NOT NULL GROUP BY filer_id").fetchall())
     for cid, nm in con.execute("""SELECT donor_cmte_id, mode(trim(concat_ws(' ', first, last))) FROM rcpt
@@ -239,6 +267,8 @@ def load_calaccess(g, stage_path, log=print, gaps=None):
         if f:
             g.org_alias.setdefault(org_key(name), e)
         for c in cand_of.get(fid, ()):
+            if outside_group(kinds.get(fid), fid in spent_alone):
+                continue
             ce = candidate(c)
             g.edge(ce, e, "controls", source=S)
             if fid in office:
@@ -269,7 +299,7 @@ def load_calaccess(g, stage_path, log=print, gaps=None):
             if m and 2 <= len(m.group(1).split()) <= 3:
                 toks = m.group(1).split()
                 first, last = toks[0], toks[-1]
-        if not last:
+        if not last or not own_by_name((filers.get(fid) or [""])[0], last, kinds.get(fid)):
             continue
         ce = officials.find(f"{first} {last}")
         if ce is None:

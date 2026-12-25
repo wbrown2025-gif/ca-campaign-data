@@ -57,6 +57,13 @@ def split_person(last, first):
     return n, ""
 
 
+def own_committee(src, typ):
+    """True when a committee is the named candidate's own. San Francisco names a candidate on every committee tied to
+    a race, including the independent ones that support or oppose that person ("Primarily Formed Candidate"), so only
+    its candidate committees count as controlled. Los Angeles names a candidate only on committees they control."""
+    return src != "sf" or (typ or "").startswith(("Candidate or Officeholder", "470"))
+
+
 def load_local(g, path, new_min=500, log=print):
     con = duckdb.connect(path, read_only=True)
     if not hasattr(g, "officials"):
@@ -109,7 +116,7 @@ def load_local(g, path, new_min=500, log=print):
             row[2], row[7] = name, detail
         if name:
             g.org_alias.setdefault(org_key(name), e)
-        if cand:
+        if cand and own_committee(home, typ):
             c = candidate(home, cand, office)
             if c:
                 g.edge(c, e, "controls", None, None, f"{CITY[home]} campaign committee", None, SRC[home])
