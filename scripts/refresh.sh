@@ -325,6 +325,7 @@ if [ "$MONTHLY" = 1 ]; then
     python3 -m "influence.stage_$x" fetch "$D/next/raw/$x" || { echo "$x: fetch failed, keeping the last stage"; continue; }
     rm -f "$D/next/$x.new.duckdb"
     python3 -m "influence.stage_$x" stage "$D/next/raw/$x" "$D/next/$x.new.duckdb" \
+      $([ "$x" = health ] && echo --graph "$D/graph.db") \
       && swapdb "$D/next/$x.new.duckdb" "$D/next/$x.duckdb" || echo "$x: stage failed, keeping the last one"
   done
 fi

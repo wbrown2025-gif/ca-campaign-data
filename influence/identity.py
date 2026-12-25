@@ -230,6 +230,9 @@ def tied_apart(g, ids):
     return out
 
 
+ROMAN = re.compile(r"[IVXLC]+")          # "WCH AFFORDABLE LXVIII" is not a misspelled "XXVIII"
+
+
 def join_orgs(g, deg, nonprofits, log):
     last = Counter(r[3].split("|")[0] for r in g.rows if r and r[1] == "person")
     SURNAMES.clear()
@@ -252,7 +255,7 @@ def join_orgs(g, deg, nonprofits, log):
         toks = k.split()
         if len(toks) < 2 or len(k) < 12:
             continue
-        rare = [i for i, t in enumerate(toks) if len(t) >= 6 and t.isalpha() and df[t] <= 2]
+        rare = [i for i, t in enumerate(toks) if len(t) >= 6 and t.isalpha() and df[t] <= 2 and not ROMAN.fullmatch(t)]
         if len(rare) != 1 or (len(toks) == 2 and toks[rare[0]] in last):   # "ADAM ROSSMAN" is not "ADAM GROSSMAN"
             continue
         i = rare[0]

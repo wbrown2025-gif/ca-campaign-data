@@ -389,3 +389,26 @@ gave to the Governor, `rg` barred charities that still got money, `fr` fundraise
 
 The shards are packed with brotli (`adj/NNN.br85.txt`, unpacked by `web/brotli.js`), 23-31% smaller than gzip. The manifest
 and every shard carry a build stamp, so a page left open during an update says to reload.
+
+### Ten more official sources (Dec 25, second batch)
+
+```bash
+# X = health (Medicare owners, foreign agents), contractors (affordable housing credits), counties (Sacramento contracts,
+# San Mateo County checkbook, cardrooms, tribal revenue sharing), credits (film, California Competes, school construction),
+# pensions (CalPERS fund fees, placement agents), utilities (CPUC General Order 77-M reports)
+python -m influence.stage_X fetch RAW/X && python -m influence.stage_X stage RAW/X NEXT/X.duckdb
+```
+
+Every stage writes one table, `ties`, in one shape; `influence/load_next.py` reads them all (`build_graph --next NEXT`) and
+`influence/patterns_next.py` makes four lead lists (`tc`, `up`, `fa`, `ho`). New link types: `owns`, `facility_role`,
+`credited`, `housing_credit`, `taken_back`, `fund_fees`, `utility_paid`.
+
+- People in these files have no home city. Each is kept under the source's own number and never merged on a name alone; a
+  donor of the same rare name gets a `same_person` link that says there is no city to check.
+- `credited` and `contracted` are ceilings. `housing_credit` is a yearly figure for ten years. None is a payment.
+- CPUC "AB 1167" vendor lines can repeat other lines, so they carry no amount (the note has the figure).
+- San Mateo County and Sacramento vendors load at $10,000 or more when already in the map, $50,000 or more when new.
+- The utilities' PDFs have blacked-out text that can still be copied. Never republish, index or back up the raw files: the
+  snapshot holds only NEXT/*.duckdb.
+- Not obtained: contractor owners (CSLB's site refuses the download) and union finances (the Labor Department's server
+  leaves out a certificate; certificate checks stay on).

@@ -350,12 +350,11 @@ const XK={
  nb:{title:'No-bid contracts and political money',c:'--gov',what:"The state gave a contract of $1 million or more without bidding to a company that gave to campaigns, hired lobbyists or made behested payments in the two years before."},
  fr:{title:'Fundraisers that kept most of the money',c:'--org',what:"A paid fundraiser raised $100,000 or more in a charity's name and the charity got less than a quarter of it."},
  nt:{title:"Nonprofits paying officials' travel",c:'--off',what:"A nonprofit reported paying for travel or entertainment of public officials on its IRS return, set beside the gifts to California officials on record from the same group."},
- tc:{title:'Tax credits and political money',c:'--money',what:"A company the state approved for a tax credit of $1 million or more gave to campaigns or hired lobbyists in the two years before."},
+ tc:{title:'Tax credits and political money',c:'--money',what:"A company the state approved for a tax credit of $1 million or more gave to state or local campaigns or hired Sacramento lobbyists in the two years before."},
  up:{title:'Utility money and the same side',c:'--lob',what:"A group took $100,000 or more in dues or donations from a big utility and took the same side as that utility on state bills."},
- fa:{title:'Lobbying firms with foreign clients',c:'--bill',what:"A firm registered as an agent of a foreign government or company also lobbies in Sacramento or Washington for California clients."},
- ho:{title:'Care facility owners who gave',c:'--org',what:"An owner of a hospital, nursing home, hospice or home health agency gave to campaigns. People are matched by a rare name only."},
- pf:{title:'Pension fund managers and political money',c:'--off',what:"A firm that CalPERS paid investment fees gave, or its people gave, to the Treasurer or Controller, who sit on the CalPERS board."}};
-const GROUP_ORDER=['vm','x.nb','x.pf','x.tc','x.up','x.ho','x.fa','x.sb','x.bw','x.aw','x.cp','x.ap','x.em','sv','x.f7','x.sp','x.ab','dm','x.n5','x.nl','x.nw','x.rv','x.rg','x.fr','x.rd','bu','dmi','x.ga','llc','x.sl','x.of','x.fn','x.nt','x.awg'];
+ fa:{title:'Lobbying firms with foreign clients',c:'--bill',what:"A firm that is or was registered as an agent of a foreign government or company also lobbies in Sacramento or Washington for California clients."},
+ ho:{title:'Care facility owners who gave',c:'--org',what:"A person who owns part of a hospital, nursing home, hospice or home health agency, or a nursing home company, gave to campaigns. People are matched by a rare name only."}};
+const GROUP_ORDER=['vm','x.nb','x.tc','x.up','x.ho','x.fa','x.sb','x.bw','x.aw','x.cp','x.ap','x.em','sv','x.f7','x.sp','x.ab','dm','x.n5','x.nl','x.nw','x.rv','x.rg','x.fr','x.rd','bu','dmi','x.ga','llc','x.sl','x.of','x.fn','x.nt','x.awg'];
 const HEDGE=/\b(common|commonly|ordinary|routine|legal|often|usually|mostly|many|rarely|weaker|by itself|on its own|does not|do not|don't|doesn't|can share|leads to read|not explanations|check)\b/i;
 function splitDesc(d){d=String(d||'').trim();if(!d)return['',''];const ss=d.replace(/([.!?])\s+(?=[A-Z(])/g,'$1\u0001').split('\u0001');let i=ss.findIndex((s,j)=>j>0&&HEDGE.test(s));
  if(i<0)return[d,''];return[ss.slice(0,i).join(' '),ss.slice(i).join(' ')]}

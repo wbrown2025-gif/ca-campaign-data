@@ -40,7 +40,7 @@ BODIES = {
         r"^(GOVERNOR'?S? ?S? )?OFFICE (OF )?BUSINESS (AND )?ECONOMIC DEV|^GO BIZ$",
 }
 ORG_BODIES = {"CalPERS": "CalPERS", "City of Sacramento": "City of Sacramento"}
-TRADE = re.compile(r"^(?:Hospital|Nursing home|Hospice|Home health(?: agency)?) ([^;]{4,}?)(?:;|$)")
+TRADE = re.compile(r"^(?:Hospital|Nursing home|Hospice|Home health agency) ([^;]{4,}?)(?:;|$)")
 
 
 def note_of(note, extra):
@@ -105,6 +105,8 @@ def load_health(g, N, path, out):
 
         def node(side):
             nm, first, kind, i = r[side], r[side + "_first"], r[side + "_kind"], r[side + "_id"]
+            if fara and (m := re.fullmatch(r"([A-Z]{2,6}) \((.{6,})\)", nm or "")):      # Kenya's "NASA (National Super Alliance)"
+                nm = f"{m[2]} ({m[1]})"
             if kind == "person":
                 return N.person(nm, first or "", i or r["filing"], src)
             return g.org(nm, r[side + "_city"], r[side + "_state"], src)
