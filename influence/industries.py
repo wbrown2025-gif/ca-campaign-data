@@ -237,6 +237,8 @@ def main(argv=None):
             by_ext[ext].append(eid)
         if kind == "org":
             by_norm[norm] = eid
+    for norm, eid in g.execute("select norm, id from merged where kind = 'org'"):     # names folded into another node
+        by_norm.setdefault(norm, eid)
     for eid, kind, name, norm, ext in ents:     # committees answer to their own name too
         if kind == "committee":
             by_norm.setdefault(org_key(name), eid)

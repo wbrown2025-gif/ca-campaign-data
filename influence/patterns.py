@@ -202,8 +202,8 @@ def main(argv=None):
     for cand, cmte in d.execute("select cand, cmte from ctl").fetchall():
         cand_of.setdefault(cmte, cand)
     cand_norms = [n for n, e in cmte_of.items() if e in cand_of]
-    persons = dict(d.execute("select norm, id from ents where kind = 'person'").fetchall())
-    orgs = dict(d.execute("select norm, id from ents where kind in ('org', 'firm')").fetchall())
+    persons = dict(g.execute("select norm, id from entity_keys where kind = 'person'").fetchall())
+    orgs = dict(g.execute("select norm, id from entity_keys where kind in ('org', 'firm')").fetchall())
 
     log("coworker bundles")
     s.execute("create temp table cc as select unnest(?::VARCHAR[]) filer_id", [cand_norms])

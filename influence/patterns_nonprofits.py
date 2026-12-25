@@ -101,7 +101,7 @@ def main(argv=None):
     R = row_ids(out)
     g = sqlite3.connect(f"file:{graph}?mode=ro", uri=True)
     recs = [r for r in json.load(open(np_path)) if r.get("parsed")]
-    norm_id = dict((n, e) for e, n in g.execute("SELECT id, norm FROM entities WHERE kind='org'"))
+    norm_id = dict((n, e) for e, n in g.execute("SELECT id, norm FROM entity_keys WHERE kind='org'"))
     node = {}
     for rec in recs:
         e = norm_id.get(rec.get("norm"))

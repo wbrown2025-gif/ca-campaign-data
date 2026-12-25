@@ -295,7 +295,7 @@ def load_staff(s, g):
                                from lcvr group by 1) c using (filing_id)
         where x.beneficiary is not null and x.position is not null""").fetchall()
     al = dict(g.execute("select raw_name, entity_id from aliases where source = 'calaccess:lobbying'").fetchall())
-    off = dict(g.execute("select norm, id from entities where kind = 'official'").fetchall())
+    off = dict(g.execute("select norm, id from entity_keys where kind = 'official'").fetchall())
     recs = []
     for fid, rep, ben, pos, d0, thru, frm, amt in df:
         # a gift without its own date takes the report's quarter end; 'lo' is the earliest day it could have been

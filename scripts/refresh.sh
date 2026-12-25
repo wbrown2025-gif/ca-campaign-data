@@ -6,12 +6,14 @@
 # Every run (weekly): the CAL-ACCESS full export (campaign money, lobbying, Form 410 officers, slate mailers), the
 # FPPC behested payments file, the Legislature's bills, votes and committee analyses (newest sessions fetched again,
 # older ones only when missing), budget earmarks (read from the same bill archives), San Francisco and Los Angeles
-# ethics data, and Oakland.
+# ethics data, Oakland, what Los Angeles and San Francisco paid their vendors, public bond deals and the Governor's
+# appointments.
 # --monthly adds: IRS 527 political organizations, Open FI$Cal state payments (new months only), CA Grants Portal
 # awards, federal lobbying (LDA.gov) for last year and this year, the IRS exempt-organization files, the IRS 990
 # workups for every nonprofit in the graph, the IRS list of automatic revocations of tax exemption, federal
 # lobbyists' LD-203 payments honoring California's members of Congress, and FPPC fines (every search page again,
-# about 20 minutes; documents of new cases only).
+# about 20 minutes; documents of new cases only), the Attorney General's charity registry and fundraiser reports, IRS
+# e-Postcards and FEC committee spending.
 # By hand, a few times a year (see README): FEC (scripts/fec_indiv.sh streams 10-20 GB a cycle), USAspending (its
 # cache keeps every response, so move USA_RAW/cache aside before refetching), Form 700 (portal exports need a person),
 # San Diego city (its open data stops in 2021).
@@ -56,8 +58,8 @@ get() { curl -fsSL --retry 4 --retry-delay 20 --max-time 3600 -A "Mozilla/5.0 (c
 swap() { [ -s "$1" ] && mv "$1" "$2"; }
 SLOW="fec.duckdb lda.duckdb lda/raw irs527/irs527.duckdb fiscal/fiscal.duckdb grants/grants.duckdb
       usaspending/usaspending.duckdb f700/f700.duckdb f700/raw nonprofits_full.json
-      fec/cn20 fec/cn22 fec/cn24 fec/cn26 fec/cn28 ld203/raw ld203/ld203.duckdb fppc/raw fppc/fppc.duckdb
-      revoked/revoked.duckdb cities/raw/san_diego positions.duckdb"
+      fec/cn20 fec/cn22 fec/cn24 fec/cn26 fec/cn28 fec/cm20 fec/cm22 fec/cm24 fec/cm26 fec/cm28 ld203/raw ld203/ld203.duckdb fppc/raw fppc/fppc.duckdb
+      revoked/revoked.duckdb cities/raw/san_diego positions.duckdb public/public.duckdb"
 
 step "start (monthly=$MONTHLY, rebuild=$REBUILD)"
 if [ -n "$RESTORE" ] && [ ! -s "$D/fec.duckdb" ]; then
@@ -181,6 +183,19 @@ python3 -m influence.stage_slate "$CLEAN" "$D/slate.new.duckdb" --stage "$D/stag
   --cities "$D/cities/cities.duckdb"
 swap "$D/slate.new.duckdb" "$D/slate.duckdb"
 
+# ---- city payments, bonds, appointments (weekly); the charity registry, e-Postcards and FEC spending (monthly)
+step "public money: city payments, bond deals, appointments"
+mkdir -p "$D/public/raw"
+WHAT=bonds,la,sf,appts
+if [ "$MONTHLY" = 1 ] || [ ! -s "$D/public/raw/epostcard.zip" ]; then WHAT=$WHAT,ag,epostcard,fec; fi
+python3 -m influence.stage_public fetch "$D/public/raw" --only "$WHAT" || echo "some public files did not download: the older ones stay"
+rm -f "$D/public/public.new.duckdb"
+if python3 -m influence.stage_public stage "$D/public/raw" "$D/public/public.new.duckdb" --fec-dir "$D/fec"; then
+  swap "$D/public/public.new.duckdb" "$D/public/public.duckdb"
+else
+  echo "staging the public files failed: keeping the last good stage"
+fi
+
 # ---- monthly sources
 if [ "$MONTHLY" = 1 ]; then
   step "IRS 527 political organizations"
@@ -275,7 +290,7 @@ fi      # ---- end of downloads and staging
 # sources added in December 2026 load when they have been staged (a monthly run stages them)
 EXTRA=()
 for x in "--earmarks earmarks/earmarks.duckdb" "--revoked revoked/revoked.duckdb" "--ld203 ld203/ld203.duckdb" \
-         "--fppc fppc/fppc.duckdb"; do
+         "--fppc fppc/fppc.duckdb" "--public public/public.duckdb"; do
   set -- $x
   if [ -s "$D/$2" ]; then EXTRA+=("$1" "$D/$2"); else echo "no $D/$2 yet: building without it"; fi
 done
@@ -324,6 +339,7 @@ run sl python3 -m influence.patterns_slate "$D/graph.db" "$OUT" "$D/slate.duckdb
 [ -s "$D/fppc/fppc.duckdb" ] && run fi python3 -m influence.patterns_fines "$D/graph.db" "$OUT" "$D/fppc/fppc.duckdb"
 [ -s "$D/nonprofits_full.json" ] && run np python3 -m influence.patterns_nonprofits "$D/graph.db" "$OUT" \
   "$D/nonprofits_full.json"
+[ -s "$D/public/public.duckdb" ] && run pm python3 -m influence.patterns_public "$D/graph.db" "$OUT" "$D/public/public.duckdb"
 step "patterns and topics"
 python3 -m influence.patterns "$D/graph.db" "$D/stage.duckdb" "$OUT"
 python3 -m influence.topics "$D/graph.db" "$D/stage.duckdb" "$OUT"
@@ -335,7 +351,7 @@ if [ -s "$D/graph_prev.db" ]; then
   python3 -m influence.whatsnew "$D/graph_prev.db" "$D/graph.db" "$OUT" $([ -d "$OUT.prev" ] && echo "$OUT.prev")
 fi
 cp web/explorer.html "$OUT/index.html"
-cp web/flow.js web/names.js web/leads.html "$OUT/"
+cp web/flow.js web/names.js web/brotli.js web/leads.html "$OUT/"
 bash scripts/to_b64.sh "$OUT" "$OUT/pub"
 
 if [ -n "$SNAPSHOT" ]; then

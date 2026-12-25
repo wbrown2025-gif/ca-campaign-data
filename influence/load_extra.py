@@ -157,12 +157,24 @@ def filing_date(rec):
     return f"{rec.get('year')}-12-31" if rec.get("year") else None
 
 
+def telling(key):
+    """The words of an organization key that say which one it is."""
+    return {t for t in key.split() if len(t) >= 4} - {"FOUNDATION", "CENTER", "HEALTH", "SERVICES", "CALIFORNIA",
+                                                      "AMERICAN", "NATIONAL", "ASSOCIATION", "COMMUNITY", "UNITED"}
+
+
 class EinBook:
     """EIN -> node, for groups that report each other by EIN on their 990 schedules."""
-    def __init__(self, g, path):
+    def __init__(self, g, path, data=()):
         from .load_revoked import graph_eins
+        from .normalize import org_key
         self.g = g
         self.map = {e: set(v) for e, v in graph_eins(g, path)[0].items()}
+        self.official = {}  # EIN -> the filer's own name, for records kept under that name
+        for rec in data:
+            ein = self.ok(str(rec.get("ein") or "").zfill(9))
+            if ein and rec.get("name") and org_key(rec["name"]) == rec["norm"]:
+                self.official.setdefault(ein, rec["name"])
 
     @staticmethod
     def ok(ein):
@@ -192,9 +204,16 @@ class EinBook:
         k = org_key(name or "")
         if not k:
             return None
+        e = self.ok(ein)
+        # "SAINT ALPHONSUS REGIONAL MEDI" with the hospital's EIN is the hospital: its own 990 is found by its full name
+        own = self.official.get(e)
+        if own and org_key(own) != k and telling(k) & telling(org_key(own)):
+            n = self.g.org(own, (city or "").upper() or None, state, source)
+            self.g.alias[(n, name.strip(), source)] += 1
+            self.map.setdefault(e, set()).add(n)
+            return n
         existed = ("org", k) in self.g.ids or k in self.g.org_alias
         n = self.g.org(name, (city or "").upper() or None, state, source)
-        e = self.ok(ein)
         if n and e and not existed:
             self.g.set_detail(n, f"EIN {e}, as listed on another group's IRS 990")
             self.map.setdefault(e, set()).add(n)
@@ -209,7 +228,7 @@ def load_nonprofits(g, path, log=print):
     gets its facts in the next round. influence.nonprofits_bulk reads groups at most one step from the rest of the
     map, so the rounds stop there."""
     data = [r for r in json.load(open(path)) if r.get("norm") != "__misses__"]
-    book = EinBook(g, path)
+    book = EinBook(g, path, data)
     n = ng = 0
     cnt = dict(related=0, transfers=0, pol=0, insiders=0, fundraisers=0)
     done = set()

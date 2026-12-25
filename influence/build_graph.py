@@ -27,6 +27,7 @@ class Graph:
         self.edges = []
         self.org_alias = {}                 # org norm -> existing entity id (committee etc.)
         self.remap = {}                     # merged entity id -> surviving id
+        self.folded = defaultdict(list)     # surviving id -> the ids merged into it
 
     def entity(self, kind, norm, name, city=None, state=None, ext_id=None, detail=None, source=""):
         key = (kind, norm)
@@ -79,10 +80,9 @@ class Graph:
             dst = self.remap[dst]
         if src == dst or src in self.remap:
             return
-        self.remap[src] = dst
-        for k, v in list(self.remap.items()):
-            if v == src:
-                self.remap[k] = dst
+        for k in self.folded.pop(src, []) + [src]:
+            self.remap[k] = dst
+            self.folded[dst].append(k)
         r = self.rows[src - 1]
         self.ids[(r[1], r[3])] = dst
         self.names[dst].update(self.names.pop(src, {}))
@@ -131,6 +131,8 @@ class Graph:
             db.execute("UPDATE edges SET src = (SELECT b FROM remap WHERE a = src) WHERE src IN (SELECT a FROM remap)")
             db.execute("UPDATE edges SET dst = (SELECT b FROM remap WHERE a = dst) WHERE dst IN (SELECT a FROM remap)")
             db.execute("DELETE FROM edges WHERE src = dst")
+            db.executemany("INSERT OR IGNORE INTO merged VALUES (?,?,?)",
+                           [(self.rows[a - 1][1], self.rows[a - 1][3], b) for a, b in self.remap.items()])
             db.execute("DELETE FROM entities WHERE id IN (SELECT a FROM remap)")
         db.execute("""INSERT INTO links SELECT src,dst,type,SUM(amount),SUM(n),MIN(date),MAX(date)
                       FROM edges GROUP BY src,dst,type""")
@@ -324,6 +326,8 @@ def main(argv=None):
     p.add_argument("--revoked", help="revoked.duckdb from influence.stage_revoked (IRS automatic revocations)")
     p.add_argument("--ld203", help="ld203.duckdb from influence.stage_ld203 (lobbyists' payments honoring members of Congress)")
     p.add_argument("--fppc", help="fppc.duckdb from influence.stage_fppc (FPPC enforcement fines)")
+    p.add_argument("--public", help="public.duckdb from influence.stage_public (city payments, bonds, appointments, charity "
+                                    "registry, San Francisco contractor filings, federal committee spending)")
     p.add_argument("--as-of", help="date of the CAL-ACCESS export, recorded in meta")
     a = p.parse_args(argv)
     src = open_source(a.nightly)
@@ -399,12 +403,19 @@ def main(argv=None):
         from .load_earmarks import load_earmarks
         load_earmarks(g, a.earmarks)
         meta["earmarks"] = "yes"
+    if a.public:    # before the 990 workups, so groups it adds get theirs; it reads the EINs of the JSON itself
+        from .load_public import load_public
+        load_public(g, a.public)
+        meta["public"] = "yes"
     if a.nonprofits:
         # after every source that adds organizations (state vendors, grantees, federal recipients, 527 groups...), so
         # each group matched to an IRS return gets its officers, grants and schedules; before the revocations, which
         # read these ties too. A Schedule C payment finds its political organization by the EIN the filer gave.
         from .load_extra import load_nonprofits
         load_nonprofits(g, a.nonprofits)
+    if a.public:
+        from .load_public import load_registry
+        load_registry(g, a.public, a.nonprofits)
     if a.revoked:   # after every money source: it reads their ties to find money moved after a revocation
         from .load_revoked import load_revoked
         load_revoked(g, a.revoked, nonprofits=a.nonprofits)
@@ -413,6 +424,9 @@ def main(argv=None):
         meta["calaccess_export"] = a.as_of
     if a.stage:
         merge_people(g)
+    if a.stage:     # after every loader that adds names, before the fines, which are matched by full name
+        from .identity import join_all
+        join_all(g, a.nonprofits)
     if a.fppc:      # after merge_people: respondents are matched to candidates and officials by full name
         from .load_fppc import load_fppc
         load_fppc(g, a.fppc)

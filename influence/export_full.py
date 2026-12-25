@@ -29,13 +29,15 @@ TYPES = ["gave", "paid", "hired", "employs", "lobbied", "behested", "requested",
          "fed_gave", "sponsors", "state_paid",
          # newer sources; the explorer reads labels by name from manifest.types, so new types go at the end
          "officer", "awarded", "holds", "income", "position", "slate_support", "slate_oppose",
-         "earmarked", "fined", "revoked", "honored", "paid_527", "insider_deal"]
+         "earmarked", "fined", "revoked", "honored", "paid_527", "insider_deal",
+         "city_paid", "bond_work", "appointed", "serves", "raised_for", "registry", "subcontract", "family"]
 NOTE_TYPES = ("paid", "hired", "employs", "behested", "requested", "behest_payer", "gift", "grant",
               "supported", "opposed", "related", "ie_support", "ie_oppose", "lobbied",
               "fed_gave", "sponsors", "state_paid", "officer", "awarded", "holds", "income", "position",
-              "slate_support", "slate_oppose", "earmarked", "fined", "revoked", "honored", "paid_527", "insider_deal")
+              "slate_support", "slate_oppose", "earmarked", "fined", "revoked", "honored", "paid_527", "insider_deal",
+              "city_paid", "bond_work", "appointed", "serves", "raised_for", "registry", "subcontract", "family")
 CAT_TYPES = ("paid", "state_paid", "fed_gave", "hired", "lobbied", "awarded",
-             "holds", "income", "position", "honored")   # rows also carry the category
+             "holds", "income", "position", "honored", "bond_work", "appointed", "raised_for", "registry")   # rows also carry the category
 SPEND = {"paid": ("so", "si"), "state_paid": ("go", "gi")}         # totals by category, out and in
 BILL_NAME = re.compile(r"^([A-Z0-9]+?)\s+(\d+)\s+\((\d{4})-")
 
@@ -185,6 +187,18 @@ def main(argv=None):
     except sqlite3.OperationalError:
         log("no industry tags in this graph")
 
+    # what a family gave and spent on politics together: the hub and every relative its 'family' links name. City
+    # departments and a person's own trusts are left out of the sum's label, not of the links.
+    fam = {r[0]: r[1:] for r in d.execute("""
+        with f as (select src hub, dst m from links where type = 'family'
+                     and src not in (select src from fid where type = 'family' and note = 'city department')
+                   union select distinct src, src from links where type = 'family'
+                     and src not in (select src from fid where type = 'family' and note = 'city department')),
+             o as (select src, sum(total) filter (where type in ('gave', 'fed_gave')) g,
+                          sum(total) filter (where type in ('ie_support', 'ie_oppose')) i,
+                          sum(total) filter (where type = 'hired') h from links group by 1)
+        select hub, count(*), round(sum(coalesce(g, 0))), round(sum(coalesce(i, 0))), round(sum(coalesce(h, 0)))
+        from f left join o on o.src = f.m group by 1""").fetchall()}
     log("names")
     rows = d.execute("""select r.r, e.kind, e.name, coalesce(e.city,''), coalesce(e.detail,''),
                                coalesce(e.ext_id,''), e.id
@@ -202,6 +216,8 @@ def main(argv=None):
                 extra["d"] = detail
             if ext:
                 extra["x"] = ext
+            if gid in fam:
+                extra["fm"] = [int(x) for x in fam[gid]]
             if gid in tagged:
                 extra["i"] = tagged[gid]
             if kind == "bill":
@@ -217,7 +233,7 @@ def main(argv=None):
     if len(argv or sys.argv[1:]) > 3:
         np_path = (argv or sys.argv[1:])[3]
         ids = {}
-        for eid, norm in g.execute("select id, norm from entities where kind='org'"):
+        for eid, norm in g.execute("select id, norm from entity_keys where kind='org'"):
             ids[norm] = eid
         r_of = dict(d.execute("select id, r from rank").fetchall())
         keep = ("ein", "name", "kind", "city", "state", "ntee", "ruling", "form", "year", "revenue", "expenses", "assets",

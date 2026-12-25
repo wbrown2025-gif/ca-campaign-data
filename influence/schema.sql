@@ -11,6 +11,10 @@ CREATE TABLE entities (
 CREATE UNIQUE INDEX ux_entity ON entities(kind, norm);
 CREATE INDEX ix_entity_ext ON entities(ext_id);
 
+-- Keys of nodes folded into another one, so a file keyed by an old name still finds the surviving node.
+CREATE TABLE merged (kind TEXT NOT NULL, norm TEXT NOT NULL, id INTEGER NOT NULL, PRIMARY KEY (kind, norm));
+CREATE VIEW entity_keys AS SELECT kind, norm, id FROM entities UNION ALL SELECT kind, norm, id FROM merged;
+
 -- Every raw spelling that was merged into an entity, with how sure the match is.
 CREATE TABLE aliases (
     entity_id INTEGER NOT NULL, raw_name TEXT NOT NULL, source TEXT NOT NULL,

@@ -212,7 +212,7 @@ def from_stage(g, f410):
     g.execute("DROP TABLE IF EXISTS temp.pk")
     g.execute("CREATE TEMP TABLE pk (norm TEXT PRIMARY KEY)")
     g.executemany("INSERT OR IGNORE INTO pk VALUES (?)", [(k,) for k in keys])
-    people = dict(g.execute("SELECT e.norm, e.id FROM entities e JOIN pk USING (norm) WHERE e.kind = 'person'").fetchall())
+    people = dict(g.execute("SELECT e.norm, e.id FROM entity_keys e JOIN pk USING (norm) WHERE e.kind = 'person'").fetchall())
     off = []
     for cid, role, last, first, city, title, fd, ld, fid, cur in off_rows:
         c, p = cm.get(cid), people.get(person_key(last, first, city)) if first else None
@@ -227,7 +227,7 @@ def from_stage(g, f410):
     g.execute("DROP TABLE IF EXISTS temp.ok")
     g.execute("CREATE TEMP TABLE ok (norm TEXT PRIMARY KEY)")
     g.executemany("INSERT OR IGNORE INTO ok VALUES (?)", [(org_key(r[1]),) for r in spo_rows if r[1]])
-    orgs = dict(g.execute("SELECT e.norm, e.id FROM entities e JOIN ok USING (norm) WHERE e.kind = 'org'").fetchall())
+    orgs = dict(g.execute("SELECT e.norm, e.id FROM entity_keys e JOIN ok USING (norm) WHERE e.kind = 'org'").fetchall())
     spo = []
     for cid, name, fd, ld, fid, cur in spo_rows:
         c, k = cm.get(cid), org_key(name)

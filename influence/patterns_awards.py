@@ -336,7 +336,7 @@ def main(argv=None):
                 alias.setdefault(org_key(nm), eid)
         want = {org_key(x[4]) for x in awards if x[5] != "Individual"}
         orgs = {}
-        for norm, eid in g.execute("SELECT norm, id FROM entities WHERE kind = 'org'"):
+        for norm, eid in g.execute("SELECT norm, id FROM entity_keys WHERE kind = 'org'"):
             if norm in want:
                 orgs[norm] = eid
         for x in awards:

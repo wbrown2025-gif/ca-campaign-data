@@ -169,7 +169,7 @@ def main(argv=None):
     def fetch(kind, norms):
         for ch in chunks(sorted({n for n in norms if n and (kind, n) not in gid})):
             q = ",".join("?" * len(ch))
-            for i, n in g.execute(f"SELECT id, norm FROM entities WHERE kind = ? AND norm IN ({q})", [kind] + ch):
+            for i, n in g.execute(f"SELECT id, norm FROM entity_keys WHERE kind = ? AND norm IN ({q})", [kind] + ch):
                 gid[(kind, n)] = i
     fetch("committee", set(orgs) | {r["payer_cmte_id"] for r in rows})
     fetch("committee", {f"fec:{r['payer_fec']}" for r in rows if r["payer_fec"]})

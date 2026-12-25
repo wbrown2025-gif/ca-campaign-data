@@ -39,11 +39,11 @@
     ['federal', 'Federal donations', ['fed_gave']],
     ['support', 'Outside spending to support', ['ie_support']],
     ['oppose', 'Outside spending to oppose', ['ie_oppose']],
-    ['services', 'Payments for services', ['paid']],
+    ['services', 'Payments for services', ['paid', 'bond_work']],
     ['lobbying', 'Lobbying fees', ['hired']],
     ['gifts', 'Gifts and income', ['gift', 'income']],
     ['behested', 'Behested payments', ['behested', 'requested', 'behest_payer']],
-    ['public', 'Grants and government payments', ['state_paid', 'awarded', 'grant']]
+    ['public', 'Grants and government payments', ['state_paid', 'city_paid', 'awarded', 'grant']]
   ];
   const G_OTHER = GROUPS.length, NG = G_OTHER + 1, SLOTS = 8;
   const TYPE_GROUP = Object.create(null);
@@ -55,7 +55,8 @@
     paid: 'Payments for services', hired: 'Lobbying fees', behested: 'Behested payments',
     requested: 'Payments an official asked for', behest_payer: "Payments made at an official's request",
     gift: 'Gifts and meals', income: 'Income', ie_support: 'Outside spending to support',
-    ie_oppose: 'Outside spending to oppose', grant: 'Grants', state_paid: 'State payments', awarded: 'Government awards'
+    ie_oppose: 'Outside spending to oppose', grant: 'Grants', state_paid: 'State payments', awarded: 'Government awards', city_paid: 'City payments',
+    bond_work: 'Fees on public bonds'
   });
   const KIND_LABEL = Object.assign(Object.create(null), {
     person: 'Person', org: 'Company or group', committee: 'Committee', candidate: 'Candidate', firm: 'Lobbying firm',

@@ -42,7 +42,7 @@ items = [(f"adj/{f}", os.path.join(root, "adj", f)) for f in sorted(os.listdir(o
 if os.path.isdir(os.path.join(root, "names")):
     items += [(f"names/{f}", os.path.join(root, "names", f)) for f in sorted(os.listdir(os.path.join(root, "names")))]
 last = [(n, os.path.join(root, n))
-        for n in ("patterns.b64.txt", "topics.b64.txt", "names.b64.txt", "flow.js", "names.js", "leads.html", "manifest.json", "index.html")
+        for n in ("patterns.b64.txt", "topics.b64.txt", "names.b64.txt", "flow.js", "names.js", "brotli.js", "leads.html", "manifest.json", "index.html")
         if os.path.exists(os.path.join(root, n))]
 
 chunks, removes, cur, size = [], [], [], 0
