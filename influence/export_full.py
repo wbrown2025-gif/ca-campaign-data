@@ -231,6 +231,8 @@ def main(argv=None):
                     if t:
                         extra["t"], extra["st"], extra["au"] = t
             info.append(extra)
+    from .name_chunks import write_aka
+    write_aka(g, [(r[0], r[1], r[2], r[6]) for r in rows], out)
     del rows
 
     npro = {}

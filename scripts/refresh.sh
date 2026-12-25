@@ -19,7 +19,7 @@
 # cache keeps every response, so move USA_RAW/cache aside before refetching), Form 700 (portal exports need a person),
 # San Diego city (its open data stops in 2021).
 #
-# --restore DIR: copy the slower sources from DIR/influence-slow-sources.tar.gz when they are missing (a new machine).
+# --restore DIR: copy the slower sources from DIR/influence-slow-sources.tar.gz.NN when they are missing (a new machine).
 # --snapshot DIR: after a good run, save the slower sources there (about 0.5 GB), so a later run can --restore them.
 # --rebuild: no downloads or staging; rebuild the graph, export and pages from what is staged (after a fix to a
 #   loader or finder). The last refresh's graph_prev.db and OUT.prev stay the base of whatsnew.md.
@@ -73,7 +73,7 @@ SLOW="fec.duckdb lda.duckdb lda/raw irs527/irs527.duckdb fiscal/fiscal.duckdb gr
 step "start (monthly=$MONTHLY, rebuild=$REBUILD)"
 if [ -n "$RESTORE" ] && [ ! -s "$D/fec.duckdb" ]; then
   step "restore slower sources from $RESTORE"
-  tar -xzf "$RESTORE/influence-slow-sources.tar.gz" -C "$D"
+  cat "$RESTORE"/influence-slow-sources.tar.gz.[0-9][0-9] | tar -xzf - -C "$D"
 fi
 [ -s "$D/campaigns.db" ] || gunzip -c campaigns.db.gz > "$D/campaigns.db"
 for f in fec.duckdb lda.duckdb irs527/irs527.duckdb fiscal/fiscal.duckdb grants/grants.duckdb \
@@ -397,8 +397,12 @@ bash scripts/to_b64.sh "$OUT" "$OUT/pub"
 if [ -n "$SNAPSHOT" ]; then
   step "snapshot the slower sources to $SNAPSHOT"
   mkdir -p "$SNAPSHOT"
-  (cd "$D" && tar -czf "$SNAPSHOT/influence-slow-sources.tar.gz.part" $(for f in $SLOW; do [ -e "$f" ] && echo "$f"; done))
-  mv "$SNAPSHOT/influence-slow-sources.tar.gz.part" "$SNAPSHOT/influence-slow-sources.tar.gz"
-  ls -la "$SNAPSHOT/influence-slow-sources.tar.gz"
+  # in parts: the project folder refuses a file over about 500 MB
+  rm -f "$SNAPSHOT"/influence-slow-sources.tar.gz.new.*
+  (cd "$D" && tar -czf - $(for f in $SLOW; do [ -e "$f" ] && echo "$f"; done)) \
+    | split -b 300M -d -a 2 - "$SNAPSHOT/influence-slow-sources.tar.gz.new."
+  rm -f "$SNAPSHOT"/influence-slow-sources.tar.gz "$SNAPSHOT"/influence-slow-sources.tar.gz.[0-9][0-9]
+  for f in "$SNAPSHOT"/influence-slow-sources.tar.gz.new.*; do mv "$f" "${f/.new./.}"; done
+  ls -la "$SNAPSHOT"/influence-slow-sources.tar.gz.*
 fi
 echo "REFRESH_OK $(date -u +%T) as of $ASOF"

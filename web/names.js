@@ -4,6 +4,7 @@
  *   names/h0  the first HEAD rows (the biggest names by money moved and ties): kind, name, city
  *   names/h1  every later candidate, committee, firm, official, bill, measure and government body,
  *             each line led by its distance in rows from the line before
+ *   names/aka other spellings a group filed under (manifest.nm.a = 1); a hit gives its row, with g.aka set
  *   names/cNN all rows after the head, in row ranges
  * and lists them in manifest.nm = {h: HEAD, c: [[start, end], ...], k: {kind: count}}.
  *
@@ -34,6 +35,7 @@
     return fold(q).trim().split(' ').filter(Boolean).map(t => SYN[t] || t).slice(0, 8);
   }
   const SKIP_ACR = new Set('of and the for in on at to a an by de la del los las inc llc corp co ltd'.split(' '));
+  const ENDINGS = new Set('inc incorporated corp corporation co company llc llp lp ltd'.split(' '));
   const ACR_KINDS = new Set(['o', 'c', 'f', 'a']);
   // kinds people usually mean when they type a name: candidates and officials first, people last
   const KB = { k: 12, l: 8, c: 6, a: 6, f: 5, b: 5, m: 5, o: 3, p: 0 };
@@ -108,6 +110,7 @@
         addBlock(a.names, null, 0, true); await tick();
         addBlock(b.names, Int32Array.from(b.rows), -1, true);
         loadedRows = a.names.length + b.names.length; headDone = true;
+        if (nm.a) load('names/aka.txt.gz').then(addAka).then(() => onProgress(progress())).catch(() => {});
         onProgress(progress());
       });
       return headP;
@@ -124,6 +127,13 @@
         onProgress(progress());
       }).catch(e => { c.p = null; throw e; });
       return c.p;
+    }
+
+    // other spellings of a group's name ("SEIU UHW"): "d\tspelling" lines, several to a row
+    function addAka(txt) {
+      const names = [], rows = []; let r = 0;
+      for (const ln of txt.split('\n')) { const t = ln.indexOf('\t'); if (t < 0) continue; r += +ln.slice(0, t); if (r >= 0 && r < n) { rows.push(r); names.push(ln.slice(t + 1)); } }
+      if (names.length) { addBlock(names, Int32Array.from(rows), -2, false); blocks.find(B => B.base === -2).aka = names; }
     }
 
     // all chunks, a few at a time, in row order (biggest names first)
@@ -188,7 +198,8 @@
 
     function find(q, o = {}) {
       const kind = o.kind || '', limit = o.limit || 12, cap = o.cap || 4000;
-      const toks = queryTokens(q);
+      const toks = queryTokens(q), ends = [];
+      while (toks.length > 1 && ENDINGS.has(toks[toks.length - 1])) ends.push(toks.pop());   // "Chevron Corporation" also finds "Chevron"
       const res = { groups: [], total: 0, rows: 0, more: false, partial: !complete(), toks };
       if (!toks.length || (toks.length === 1 && toks[0].length < 2 && !/\d/.test(toks[0]))) return res;
       const qcore = toks.filter(t => t.length > 1 || /\d/.test(t));
@@ -203,14 +214,15 @@
           let pos = S.indexOf(pat);
           while (pos >= 0) {
             const i = lineOf(B, pos), r = rowAt(B, i), end = B.off[i + 1] - 1;
-            if ((B.head || !inHead[r]) && (!kind || K[r] === kind)) {
+            if ((B.head || B.aka || !inHead[r]) && K[r] !== undefined && (!kind || K[r] === kind)) {
               const line = S.slice(B.off[i], end);
               let s, core;
               if (pat[0] === '|') {
                 const a = line.slice(line.indexOf('|') + 1).trim();
                 s = 5 + (a === toks[0] ? 4 : 0) + (KB[K[r]] || 0) + imp(r); core = coreOf(line);
-              } else { s = scoreLine(line, toks, qcore, r, K[r]); core = CORE; }
-              if (s >= 0) { const v = best.get(r); if (!v || s > v[0]) best.set(r, [s, core]); }
+              } else { s = scoreLine(line, toks, qcore, r, K[r]); core = CORE; if (s >= 0) for (const e of ends) if (line.indexOf(' ' + e + ' ') >= 0) s += 2; }
+              if (B.aka) core = '#' + r;                 // never grouped with a name that reads the same
+              if (s >= 0) { const v = best.get(r); if (!v || s > v[0]) best.set(r, [s, core, B.aka ? B.aka[i] : '']); }
               if (best.size >= cap && !B.head) { res.more = true; break outer; }
             }
             pos = S.indexOf(pat, end + 1);
@@ -228,6 +240,7 @@
       const list = [...groups.values()].sort((a, b) => (b.s - a.s) || (a.r - b.r));
       res.total = list.length; res.rows = best.size;
       res.groups = list.slice(0, limit);
+      for (const g of res.groups) { const a = best.get(g.r)[2]; if (a) g.aka = a; }
       for (const g of res.groups) if (g.rows.length > 1) g.rows.sort((a, b) => (best.get(b)[0] - best.get(a)[0]) || (a - b));
       return res;
     }

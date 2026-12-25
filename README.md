@@ -281,7 +281,7 @@ their lines are dropped on purpose and counted at the committee the money was pa
 `--snapshot DIR` saves the sources that are slow to rebuild (FEC with the candidate files LD-203 matching reads, LDA
 with its raw pages, IRS 527, FI$Cal, grants, USAspending, Form 700 with its exports, the 990 workups, the LD-203 and
 FPPC downloads, the staged revocation list, San Diego's city files and the bill positions) as
-`DIR/influence-slow-sources.tar.gz`; `--restore DIR` unpacks it on a new machine before the run. Everything else is
+`DIR/influence-slow-sources.tar.gz.00`, `.01` and so on; `--restore DIR` unpacks it on a new machine before the run. Everything else is
 fetched fresh each time. On a new machine there is no earlier graph, so that run has no `whatsnew.md` and keeps the
 restored 990 workups and LD-203 stage even with `--monthly` (both match against the last build's graph).
 
