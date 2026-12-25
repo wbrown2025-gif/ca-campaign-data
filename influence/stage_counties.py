@@ -5,7 +5,8 @@
 
 Sources (official, no key; each file comes from the source's own host, and a redirect to another host is never followed):
   sac    data.cityofsacramento.org, "City of Sacramento Contracts": the City Clerk's list, one row per contract, amendment
-         or change order. This host serves a saved copy that ends in October 2024; the live file is on services5.arcgis.com.
+         or change order. Rows are read from the city's live table on services5.arcgis.com, its data portal's own host;
+         the portal's saved copy ends in October 2024.
   smc    checkbook.smcgov.org: every payment line of San Mateo County since January 2015, one CSV per calendar year
   cards  www.cgcc.ca.gov, "Cardroom Establishments with Entity/Owner Names": the state's current licences
   rstf   www.cgcc.ca.gov, quarterly reports of the Indian Gaming Revenue Sharing Trust Fund (the newest four)
@@ -34,7 +35,9 @@ import subprocess
 import sys
 import time
 from collections import Counter, defaultdict
+from datetime import datetime, timedelta
 from functools import lru_cache
+from urllib.parse import urlencode
 
 import duckdb
 
@@ -45,7 +48,9 @@ from .normalize import clean, org_key
 UA = "Mozilla/5.0 (compatible; data-refresh)"
 SAC_ID = "4c3b01938d2b4f559a6d8cfaee893f8b_0"
 SAC_URL = f"https://data.cityofsacramento.org/datasets/{SAC_ID}"
-SAC_CSV = f"https://data.cityofsacramento.org/api/v3/datasets/{SAC_ID}/downloads/data?format=csv&spatialRefId=4326"
+SAC_API = "https://services5.arcgis.com/54falWtcpty3V47Z/arcgis/rest/services/CCMContracts/FeatureServer/0/query"
+SAC_COLS = ["OBJECTID", "CONTRACT_DATE", "CONTRACT_NUMBER", "OTHER_PARTY", "PROJECT_NAME", "PROJECT_AMOUNT", "DEPARTMENT"]
+SAC_PAGE = 20000
 SMC_URL = "https://checkbook.smcgov.org/"
 CG = "https://www.cgcc.ca.gov/"
 CARDS_URL = CG + "?pageID=ActiveGEOW"
@@ -77,19 +82,52 @@ def count_rows(path):
         return sum(1 for _ in csv.reader(f)) - 1
 
 
+def sac_date(ms):
+    """The table's milliseconds since 1970 as '2006/08/05 14:00:00+00'; years past 9999 are typing slips."""
+    try:
+        return (datetime(1970, 1, 1) + timedelta(milliseconds=ms)).strftime("%Y/%m/%d %H:%M:%S+00")
+    except (OverflowError, TypeError):
+        return ""
+
+
+def sac_query(**args):
+    text = curl(SAC_API + "?" + urlencode(dict(args, f="json")))
+    try:
+        d = json.loads(text or "")
+    except ValueError:
+        return None
+    if "error" in d:
+        log("FAILED sac.csv:", str(d["error"])[:200])
+        return None
+    return d
+
+
 def fetch_sac(raw, got, force):
-    """The portal rebuilds nothing on this host, so the file changes rarely; the row count is its own highest OBJECTID."""
+    """The whole table in pages by row number, kept only when every row the city counts has arrived."""
+    total = (sac_query(where="1=1", returnCountOnly="true") or {}).get("count")
+    rows, last = [], 0
+    while total:
+        d = sac_query(where=f"OBJECTID>{last}", outFields=",".join(SAC_COLS), orderByFields="OBJECTID", resultRecordCount=SAC_PAGE,
+                      returnGeometry="false")
+        if d is None:
+            return False
+        page = [x["attributes"] for x in d.get("features", [])]
+        if not page:
+            break
+        rows += page
+        last = page[-1]["OBJECTID"]
+    if not total or len(rows) != total or total < got.get("sac.csv", {}).get("rows", 1):
+        log(f"FAILED sac.csv: {len(rows):,} of {total or 0:,} rows (older file kept)")
+        return False
     part = os.path.join(raw, "sac.csv.part")
-    if curl(SAC_CSV, part) is None:
-        return False
-    with open(part, encoding="utf-8-sig", newline="") as f:
-        ids = [int(r["OBJECTID"]) for r in csv.DictReader(f)] if f.read(8) == "OBJECTID" and not f.seek(0) else []
-    if not ids or len(set(ids)) != len(ids) or len(ids) < got.get("sac.csv", {}).get("rows", 1):
-        log("FAILED sac.csv: not the expected file (older file kept)")
-        return False
+    with open(part, "w", encoding="utf-8", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(SAC_COLS)
+        for r in rows:
+            w.writerow([sac_date(r[c]) if c == "CONTRACT_DATE" else "" if r[c] is None else r[c] for c in SAC_COLS])
     os.replace(part, os.path.join(raw, "sac.csv"))
-    got["sac.csv"] = {"rows": len(ids), "portal_rows": max(ids), "fetched": time.strftime("%Y-%m-%d")}
-    log("got sac.csv", f"{len(ids):,} rows")
+    got["sac.csv"] = {"rows": len(rows), "portal_rows": total, "fetched": time.strftime("%Y-%m-%d")}
+    log("got sac.csv", f"{len(rows):,} rows")
     return True
 
 
@@ -737,7 +775,7 @@ def stage(raw, out):
         contracts, why = read_sac(p("sac.csv"))
         for k, v in why.most_common():
             log(f"  Sacramento rows, {k}: {v:,}")
-        put("sacramento_contracts", sac_ties(contracts), why["rows"], "contracts filed to October 4, 2024 (saved copy)")
+        put("sacramento_contracts", sac_ties(contracts), why["rows"], f"contracts filed to {max((c['last'] for c in contracts), default='')}")
     files = sorted(glob.glob(p("smc-*.csv.gz")))
     if files:
         net, why = read_smc(files)

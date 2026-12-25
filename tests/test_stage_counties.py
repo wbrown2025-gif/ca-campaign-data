@@ -120,3 +120,24 @@ Exhibit 2
 def test_aid_account_keeps_nonprofits():
     assert smc_keep("Samaritan House", "Z1", "6124") is None
     assert smc_keep("Doe, Jane", "A1", "6124")
+
+
+def test_sacramento_live_table(tmp_path, monkeypatch):
+    from influence import stage_counties as sc
+    table = [dict(OBJECTID=i, CONTRACT_DATE=ms, CONTRACT_NUMBER=f"2025-000{i}", OTHER_PARTY="Acme Paving, Inc.", PROJECT_NAME="Road",
+                  PROJECT_AMOUNT=a, DEPARTMENT="City Clerk") for i, ms, a in ((1, 1735689600000, 5.0), (2, 32309769600000, None), (9, None, 7.0))]
+
+    def answer(short=0):
+        def f(**q):
+            if "returnCountOnly" in q:
+                return {"count": len(table) + short}
+            after = int(q["where"].split(">")[1])
+            return {"features": [{"attributes": r} for r in table if r["OBJECTID"] > after][:2]}
+        return f
+    got = {}
+    monkeypatch.setattr(sc, "sac_query", answer())
+    assert sc.fetch_sac(str(tmp_path), got, False) and got["sac.csv"]["rows"] == 3
+    lines = (tmp_path / "sac.csv").read_text().splitlines()
+    assert lines[1].startswith("1,2025/01/01 00:00:00+00,2025-0001") and lines[2].split(",")[-2] == "" and len(lines) == 4
+    monkeypatch.setattr(sc, "sac_query", answer(short=1))      # a page went missing: the older file stays
+    assert not sc.fetch_sac(str(tmp_path), got, False) and len((tmp_path / "sac.csv").read_text().splitlines()) == 4
