@@ -7,10 +7,12 @@
   ap  people who gave to a committee Governor Newsom controls before he appointed them
   rg  groups the Attorney General lists as delinquent, suspended or revoked that got or gave money after that date
   fr  paid fundraisers that raised $100,000 or more in a charity's name and passed on less than a quarter
+  nb  companies given a state contract of $1 million or more without bidding that gave, lobbied or paid behests in the two
+      years before
 
     python -m influence.patterns_public graph.db OUT public.duckdb
 
-OUT must hold ids.txt.gz from influence.export_full. Writes OUT/patterns.{sb,cp,bw,ap,rg,fr}.json. These are leads to
+OUT must hold ids.txt.gz from influence.export_full. Writes OUT/patterns.{sb,cp,bw,ap,rg,fr,nb}.json. These are leads to
 read, not findings: people are matched by name and city or employer, and each list's description gives the ordinary
 explanation. Chambers of commerce and one lobbying firm are left out by project rule.
 """
@@ -258,6 +260,31 @@ def main(argv=None):
             "Paid fundraisers that reported raising $100,000 or more in a charity's name in California, 2019 to 2024, where the charity got less "
             "than a quarter of it (Attorney General's commercial fundraiser reports). Finding new donors by phone or mail costs a lot in the "
             "first years, and some reports count event tickets or sales as money raised.")
+
+    # ---------------------------------------------------------------- nb
+    b = Book()
+    for dept, org, amt, dt, note, fid in g.execute("SELECT src, dst, amount, date, note, filing_id FROM edges "
+                                                   "WHERE type = 'contracted' AND source = 'dgs:nobid' AND date IS NOT NULL").fetchall():
+        since = f"{int(dt[:4]) - 2}{dt[4:10]}"
+        q = lambda types: g.execute(f"SELECT COALESCE(SUM(amount), 0), COUNT(*) FROM edges WHERE src = ? AND type IN ({types}) "
+                                    "AND date >= ? AND date <= ?", (org, since, dt[:10])).fetchone()
+        gave, lob, beh = q("'gave'")[0], q("'hired'")[0], q("'behested'")[0]
+        bits = [f"{usd(v)} {w}" for v, w in ((gave, "to state and local campaigns"), (lob, "to lobbying firms"),
+                                             (beh, "in payments officials asked for")) if v >= 1000]
+        if not bits:
+            continue
+        what = (note or "").rsplit("; ", 1)[-1]
+        t = (f"{nm(org)} got a no-bid contract worth up to {usd(amt or 0)} from {nm(dept)}, approved {dt} ({what}). "
+             f"In the two years before, it paid {', '.join(bits)}.")
+        b.put(R.get(org), amt or 0, dt, t, fid, R.get(dept))
+        b.put(R.get(dept), amt or 0, dt, t, fid, R.get(org))
+        if R.get(org) is not None:
+            b.top.append([R[org], round(amt or 0), t])
+    b.write(out, "nb", "No-bid contracts and political money",
+            "Companies and groups the state gave a contract of $1 million or more without competitive bids since 2018, and that gave to "
+            "campaigns, hired lobbyists or made behested payments in the two years before. The contract figure is a ceiling, not what was paid. "
+            "The law allows no-bid contracts when only one supplier fits, in emergencies and to extend work under way, and most large state "
+            "vendors have lobbyists. The amounts cover all of a company's political work, not this contract.")
 
 
 if __name__ == "__main__":

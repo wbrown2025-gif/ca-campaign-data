@@ -1,7 +1,7 @@
 #!/bin/bash
 # Refresh the influence map from the newest public filings, rebuild it, and get the explorer files ready to publish.
 #
-#   bash scripts/refresh.sh [--monthly] [--rebuild] [--restore DIR] [--snapshot DIR] [--data DIR] [--out DIR]
+#   bash scripts/refresh.sh [--monthly] [--rebuild] [--from-graph] [--restore DIR] [--snapshot DIR] [--data DIR] [--out DIR]
 #
 # Every run (weekly): the CAL-ACCESS full export (campaign money, lobbying, Form 410 officers, slate mailers), the
 # FPPC behested payments file, the Legislature's bills, votes and committee analyses (newest sessions fetched again,
@@ -24,6 +24,8 @@
 # --rebuild: no downloads or staging; rebuild the graph, export and pages from what is staged (after a fix to a
 #   loader or finder). The last refresh's graph_prev.db and OUT.prev stay the base of whatsnew.md.
 #
+# --from-graph: like --rebuild, starting from a finished DATA/graph_new.db (built and checked by hand).
+#
 # Run it in the background (setsid nohup bash scripts/refresh.sh ... > refresh.log 2>&1 &); a full run takes about an
 # hour. It ends with REFRESH_OK. OUT then holds the export, whatsnew.md (what changed since the last build), audit.txt
 # (itemized lines against each committee's own totals) and OUT/pub, the files to publish
@@ -35,12 +37,14 @@ D=/home/user/data
 OUT=/home/user/out
 MONTHLY=0
 REBUILD=0
+FROMGRAPH=0
 RESTORE=""
 SNAPSHOT=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --monthly) MONTHLY=1 ;;
     --rebuild) REBUILD=1 ;;
+    --from-graph) REBUILD=1; FROMGRAPH=1 ;;
     --restore) RESTORE=$2; shift ;;
     --snapshot) SNAPSHOT=$2; shift ;;
     --data) D=$2; shift ;;
@@ -326,6 +330,7 @@ done
 
 # ---- rebuild: graph -> industry tags -> swap -> export -> pattern finders -> patterns -> topics -> pages
 step "graph"
+if [ "$FROMGRAPH" = 0 ]; then
 rm -f "$D/graph_new.db"
 python3 -m influence.build_graph "$D/campaigns.db" "$D/graph_new.db" --stage "$D/stage.duckdb" \
   --behested "$D/fppc/BehestedPayments.xls" --bills "$D/bills.duckdb" --nonprofits "$D/nonprofits_full.json" \
@@ -333,6 +338,7 @@ python3 -m influence.build_graph "$D/campaigns.db" "$D/graph_new.db" --stage "$D
   --fiscal "$D/fiscal/fiscal.duckdb" --local "$D/local.duckdb" --grants "$D/grants/grants.duckdb" \
   --cities "$D/cities/cities.duckdb" --usaspending "$D/usaspending/usaspending.duckdb" --f700 "$D/f700/f700.duckdb" \
   --f410 "$D/f410.duckdb" --slate "$D/slate.duckdb" ${EXTRA[@]+"${EXTRA[@]}"} --as-of "$ASOF"
+fi
 step "industry tags"
 python3 -m influence.industries "$D/graph_new.db" "$D/stage.duckdb" "$D/lda.duckdb" "$D/nonprofits_full.json" \
   "$D/calaccess/dbwebexport.zip"
@@ -350,7 +356,11 @@ else
 fi
 INFLUENCE_MEM=6GB python3 -m influence.export_full "$D/graph.db" "$D/bills.duckdb" "$OUT" "$D/nonprofits_full.json"
 # the newer finders write OUT/patterns.KEY.json and influence.patterns folds them in; a failure is logged, not fatal
-run() { echo "== finder $1 $(date -u +%T)"; "${@:2}" || echo "PATTERN_FAIL $1"; }
+# (three at a time: each writes its own files and reads the graph only)
+run() {
+  while [ "$(jobs -rp | wc -l)" -ge 3 ]; do wait -n || true; done
+  { echo "== finder $1 $(date -u +%T)"; "${@:2}" || echo "PATTERN_FAIL $1"; } &
+}
 mkdir -p /tmp/pb
 run of python3 -m influence.patterns_f410 "$D/graph.db" "$OUT" "$D/f410.duckdb"
 run aw python3 -m influence.patterns_awards "$D/graph.db" "$OUT" "$D/grants/grants.duckdb" "$D/fiscal/fiscal.duckdb"
@@ -369,6 +379,7 @@ run sl python3 -m influence.patterns_slate "$D/graph.db" "$OUT" "$D/slate.duckdb
 [ -s "$D/nonprofits_full.json" ] && run np python3 -m influence.patterns_nonprofits "$D/graph.db" "$OUT" \
   "$D/nonprofits_full.json"
 [ -s "$D/public/public.duckdb" ] && run pm python3 -m influence.patterns_public "$D/graph.db" "$OUT" "$D/public/public.duckdb"
+wait
 step "patterns and topics"
 python3 -m influence.patterns "$D/graph.db" "$D/stage.duckdb" "$OUT"
 python3 -m influence.topics "$D/graph.db" "$D/stage.duckdb" "$OUT"

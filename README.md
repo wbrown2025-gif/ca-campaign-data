@@ -335,3 +335,57 @@ New lead lists: `em` budget earmarks after the recipient paid lobbyists or lobbi
 sitting legislators or got behested payments, all within two years before (public bodies kept on their pages, left
 out of the list); `rv` political money moved while a group's exemption was revoked (`load_revoked.leads`); `fn`
 names fined in two or more FPPC cases, and fined people who are officers of three or more committees.
+
+### More money and better links (Dec 25)
+
+```bash
+# City checkbooks (Los Angeles, San Francisco), public bonds (DebtWatch), the Governor's appointments, SF Form 126, the
+# Attorney General's charity registry and fundraiser reports, IRS e-Postcards, FEC committee spending
+python -m influence.stage_public fetch PUBLIC_RAW [--only bonds,la,sf,appts,ag,epostcard,fec]
+python -m influence.stage_public stage PUBLIC_RAW public.duckdb --fec-dir FEC_DIR
+# CAL-ACCESS loans, payments to influence (Forms 640, 630, 635-C) and sub-vendors (Schedule G); about a minute
+python -m influence.stage_gaps stage CLEAN gaps.duckdb --stage stage.duckdb
+# San Diego purchase orders and leases, SF Form 700s, contract approvals, behests and consultants, LA awards and housing
+# loans, city ethics fines and public campaign money
+python -m influence.stage_cities2 fetch RAW && python -m influence.stage_cities2 stage RAW cities2.duckdb
+# State contracts of $1 million or more approved without bidding, outreach subcontractors
+python -m influence.stage_state fetch RAW --only nobid,outreach && python -m influence.stage_state stage RAW state.duckdb
+# Out-of-state donors to California's federal committees and money between federal committees (streams about 20 GB)
+python -m influence.stage_federal2 fetch RAW --only transfers,donors && python -m influence.stage_federal2 stage RAW federal2.duckdb
+```
+
+`build_graph` takes them as `--public`, `--gaps`, `--cities2`, `--state2` and `--federal2`. New link types: `city_paid`
+(San Diego: orders placed, not payments), `bond_work` (fees), `appointed`, `serves`, `raised_for`, `registry`,
+`subcontract`, `family`, `loaned`, `passed_on`, `contracted`, `public_match`, `leases`, `staff_of`, `same_person`,
+`staff_gave`.
+
+Rules that keep money from being counted twice:
+- `loaned` is never in gift totals. Loans on Forms 497, 461 and 496 used to load as gifts and payments; `gaps.loan_dupes`
+  lists those lines and `load_calaccess` skips them. A forgiven loan is still on Schedule A as a gift, as the campaign files it.
+- `passed_on` is the committee's payment to its consultant, one step later. `contracted` is a ceiling, not a payment. Neither
+  counts in the explorer's ranking.
+- Money between federal committees is reported by both sides: one side is loaded, less what the PAC and gift files hold.
+- Known and not fixed: about 2,400 state donors' gifts to Los Angeles and San Francisco committees ($88 million) are in both
+  the state and the city filings.
+
+How names are joined (`influence/identity.py`, after every loader):
+- Organizations whose names match once abbreviations, "Inc", "and affiliates" and one rare misspelling are set aside become
+  one name. Two names with different tax ids stay apart, and so do two names with a direct payment, loan, grant or sponsor
+  tie: joining those would erase the money between them.
+- People are joined on the same name and employer, or a rare name, never on a common name alone.
+- Separate legal bodies that belong together (a company and its PAC, a union and its locals, a city and its departments) get
+  a `family` link instead, and the hub's page adds up what the family gave.
+- `influence/ties.py` adds `same_person` (probable, never merged), `staff_of` (a lawmaker's staff, from gift reports) and
+  `staff_gave` (three or more employees who gave $500 or more to one candidate). None carries an amount.
+- Joined names stay findable: table `merged` and view `entity_keys` map every old key to the surviving id. Look names up
+  there, not in `entities`.
+
+A tax record listed under a cut-off name ("SAINT ALPHONSUS REGIONAL MEDI") now goes to the group's official name when
+the tax id says who it is.
+
+New lead lists (`influence/patterns_public.py`): `nb` no-bid contracts and political money, `sb` San Francisco contractors
+who gave to officials, `cp` city vendors that gave to city campaigns, `bw` bond campaigns and bond work, `ap` appointees who
+gave to the Governor, `rg` barred charities that still got money, `fr` fundraisers that kept most of the money.
+
+The shards are packed with brotli (`adj/NNN.br85.txt`, unpacked by `web/brotli.js`), 23-31% smaller than gzip. The manifest
+and every shard carry a build stamp, so a page left open during an update says to reload.
